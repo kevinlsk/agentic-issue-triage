@@ -1,0 +1,109 @@
+[
+  {
+    "number": 9001,
+    "title": "JSON Schema generation omits additionalProperties for typed dicts",
+    "body": "When generating JSON Schema for TypedDict models, additionalProperties is dropped. Reproduction uses model_json_schema on a TypedDict with extra keys.\n\nExpected the schema generator to keep additionalProperties false.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9001",
+    "closed_at": "2024-03-01T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"},
+      {"name": "topic-json schema"}
+    ]
+  },
+  {
+    "number": 9002,
+    "title": "mypy plugin crash on nested generic models",
+    "body": "The mypy plugin raises an internal error when checking nested generic BaseModel subclasses. Type checking fails closed even though runtime validation works.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9002",
+    "closed_at": "2024-03-02T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"},
+      {"name": "topic-mypy plugin"}
+    ]
+  },
+  {
+    "number": 9003,
+    "title": "model_dump exclude_unset drops computed fields",
+    "body": "Serialization via model_dump(exclude_unset=True) removes computed fields that were never explicitly set. Dumping should still include computed fields during serialization.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9003",
+    "closed_at": "2024-03-03T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"},
+      {"name": "topic-serialization"}
+    ]
+  },
+  {
+    "number": 9004,
+    "title": "model_validate is slow on deeply nested lists",
+    "body": "Validating large nested lists is several times slower than constructing the same structure by hand. topic-performance traces point at repeated schema rebuilds.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9004",
+    "closed_at": "2024-03-04T12:00:00Z",
+    "labels": [
+      {"name": "topic-performance"}
+    ]
+  },
+  {
+    "number": 9005,
+    "title": "Document computed_field with inheritance",
+    "body": "The documentation never shows how computed_field interacts with subclassing. Please add a docs example covering inheritance.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9005",
+    "closed_at": "2024-03-05T12:00:00Z",
+    "labels": [
+      {"name": "documentation"},
+      {"name": "feature request"}
+    ]
+  },
+  {
+    "number": 9006,
+    "title": "Add a built-in EmailStr constraint for unicode local parts",
+    "body": "Feature request: allow unicode local parts in EmailStr without a custom validator.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9006",
+    "closed_at": "2024-03-06T12:00:00Z",
+    "labels": [
+      {"name": "feature request"}
+    ]
+  },
+  {
+    "number": 9007,
+    "title": "ValidationError message is confusing for discriminated unions",
+    "body": "A discriminated union reports the wrong variant in ValidationError. This looks like a bug V2 in union matching.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9007",
+    "closed_at": "2024-03-07T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"}
+    ]
+  },
+  {
+    "number": 9008,
+    "title": "How should settings load nested env files?",
+    "body": "Question about BaseSettings and nested env files. No bug or feature request labels.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9008",
+    "closed_at": "2024-03-08T12:00:00Z",
+    "labels": [
+      {"name": "question"},
+      {"name": "pending"}
+    ]
+  },
+  {
+    "number": 9009,
+    "title": "PR that must be skipped by ingestion",
+    "body": "This is a pull request payload and must not be stored as a historical issue.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/pull/9009",
+    "closed_at": "2024-03-09T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"}
+    ],
+    "pull_request": {
+      "url": "https://api.github.com/repos/pydantic/pydantic/pulls/9009"
+    }
+  }
+]
