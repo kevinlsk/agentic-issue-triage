@@ -118,7 +118,7 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 
 ## M13 — Next.js Ticket Submission & Live Trace View
 
-*Planned. Spec: [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md). Depends on: M7, M9. Owns: `web/package.json`, `web/next.config.*`, `web/tsconfig.json`, `web/src/app/layout.tsx`, `web/app/` ticket/home routes (not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`.*
+*Planned. Spec: [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md). Depends on: M7, M9. Owns: `web/package.json`, `web/next.config.*`, `web/tsconfig.json`, `web/app/layout.tsx`, `web/app/` ticket/home routes (not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`.*
 
 1. **Ticket Submission & Live Trace/Citation View** — Submit a ticket and watch traces plus retrieved citations from `GET /tickets/{id}` (`triage_result.trace` / `citations` stored by M7).
 
