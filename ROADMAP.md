@@ -5,7 +5,7 @@ Eleven milestones, each capped at most two features, with one behaviour spec and
 | Milestone | Status | Spec | Features |
 | --- | --- | --- | --- |
 | [M1 — Project Scaffold & Postgres Schema](#m1--project-scaffold--postgres-schema) | Complete ([PR #2](https://github.com/kevinlsk/agentic-issue-triage/pull/2)) | [`specs/m1-scaffold-and-schema.md`](specs/m1-scaffold-and-schema.md) | Schema & Migrations |
-| [M2 — Corpus Preparation & GitHub Source](#m2--corpus-preparation--github-source) | Complete | [`specs/m2-corpus-preparation-and-github-source.md`](specs/m2-corpus-preparation-and-github-source.md) | Label Taxonomy & Markdown Chunking; GitHub Corpus Fetcher |
+| [M2 — Corpus Preparation & GitHub Source](#m2--corpus-preparation--github-source) | Complete ([PR #3](https://github.com/kevinlsk/agentic-issue-triage/pull/3)) | [`specs/m2-corpus-preparation-and-github-source.md`](specs/m2-corpus-preparation-and-github-source.md) | Label Taxonomy & Markdown Chunking; GitHub Corpus Fetcher |
 | [M3 — Embeddings & Idempotent Corpus Upsert](#m3--embeddings--idempotent-corpus-upsert) | Planned | `specs/m3-embeddings-and-idempotent-upsert.md` | Embedding Providers; Idempotent Persistence |
 | [M4 — Hybrid Search](#m4--hybrid-search) | Planned | `specs/m4-hybrid-search.md` | `pgvector` HNSW + `tsvector` RRF Search & `JSONB` Filtering |
 | [M5 — Ticket Queue & Query Benchmarks](#m5--ticket-queue--query-benchmarks) | Planned | `specs/m5-ticket-queue-and-benchmarks.md` | `SKIP LOCKED` Ticket Queue; `EXPLAIN` Benchmarks |
@@ -24,7 +24,7 @@ Eleven milestones, each capped at most two features, with one behaviour spec and
 
 ## M2 — Corpus Preparation & GitHub Source
 
-*Complete. Spec: [`specs/m2-corpus-preparation-and-github-source.md`](specs/m2-corpus-preparation-and-github-source.md).*
+*Complete ([PR #3](https://github.com/kevinlsk/agentic-issue-triage/pull/3)). Spec: [`specs/m2-corpus-preparation-and-github-source.md`](specs/m2-corpus-preparation-and-github-source.md).*
 
 1. **Label Taxonomy & Markdown Chunking** — Map GitHub labels onto the eight-class triage taxonomy; split Markdown into ordered chunks.
 2. **GitHub Corpus Fetcher** — Pull closed issues and `docs/` Markdown from `pydantic/pydantic`, with pagination, pull-request filtering, `null` bodies, and `429`/`403` rate-limit retries.
