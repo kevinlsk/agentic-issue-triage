@@ -16,6 +16,7 @@ dependencies = [
     "psycopg[binary]>=3.2.3",
     "pgvector>=0.3.6",
     "pydantic-settings>=2.6.0",
+    "httpx>=0.28.0",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,37 @@
+[
+  {
+    "number": 9001,
+    "title": "JSON Schema generation omits additionalProperties for typed dicts",
+    "body": "When generating JSON Schema for TypedDict models, additionalProperties is dropped.\n\nExpected the schema generator to keep additionalProperties false.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9001",
+    "closed_at": "2024-03-01T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"},
+      {"name": "topic-json schema"}
+    ]
+  },
+  {
+    "number": 9002,
+    "title": "Issue with a null body",
+    "body": null,
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9002",
+    "closed_at": "2024-03-02T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"}
+    ]
+  },
+  {
+    "number": 9003,
+    "title": "mypy plugin crash on nested generic models",
+    "body": "The mypy plugin raises an internal error when checking nested generic BaseModel subclasses.",
+    "state": "closed",
+    "html_url": "https://github.com/pydantic/pydantic/issues/9003",
+    "closed_at": "2024-03-03T12:00:00Z",
+    "labels": [
+      {"name": "bug V2"},
+      {"name": "topic-mypy plugin"}
+    ]
+  }
+]
