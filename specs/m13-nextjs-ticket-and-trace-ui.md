@@ -1,6 +1,7 @@
 ## Technical Constraints
-- Next.js App Router demo UI (TypeScript) talks to the M6 FastAPI service. Playwright functional tests live under `web/` (or `ui/`) and query **only** accessible roles, names, labels, and text — no DOM snapshots, no CSS-class selectors, no `page.locator('#id')` as the primary assertion. Visual tests use deterministic fixture data and are not locked as CI baselines until screenshots are human-signed-off.
-- The UI covers ticket submit (sample issue picker or custom title/body), pending → completed triage card (category, priority, escalation badge, drafted reply, citations), an execution-trace panel, error/retry, and an eval-metrics view of the latest M9 report. Tests start the UI against a stub or real local API with deterministic data.
+- Depends on: M9, M11. Owns: `web/package.json`, `web/app/` ticket/home routes (not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`. Parallel with M10 and M16.
+- Next.js App Router demo UI (TypeScript) talks to the M9 FastAPI service and can render M11 trace fields. Playwright functional tests query **only** accessible roles, names, labels, and text — no DOM snapshots, no CSS-class selectors, no `page.locator('#id')` as the primary assertion. Visual tests use deterministic fixture data and are not locked as CI baselines until screenshots are human-signed-off.
+- The UI covers ticket submit (sample issue picker or custom title/body), pending → completed triage card (category, priority, escalation badge, drafted reply, citations), an execution-trace panel, and error/retry. Eval-metrics view is M18.
 - Scenario names map 1:1 to Playwright tests. Zero comments and zero docstrings in application TypeScript (Playwright test titles may be the scenario names). Functional suite must pass without a visual baseline directory present.
 
 ## Feature: Ticket Submission & Live Trace/Citation View
@@ -89,31 +90,3 @@
 - Then the files are produced for human sign-off (empty/loading/populated/error × desktop/mobile)
 - And the functional Playwright suite does **not** fail if visual baselines are absent
 - And visual baselines are only asserted in CI after sign-off (flag or separate job that is allowed to skip until baselines exist)
-
-## Feature: Eval Metrics View
-
-**Scenario: The eval view renders the latest golden-run summary**
-- Given `GET /evals/latest` (or the static latest report) returns `passed=true`, `routing_accuracy=0.84`, `groundedness=0.9`, `guardrail_catch_rate=1.0`, `p95_latency_ms=120`, `avg_cost_usd=0.01`
-- When the user opens the eval metrics view (`role=link` / heading `/eval/i`)
-- Then a pass badge is shown (`/pass/i`)
-- And accuracy, groundedness, guardrail catch rate, p95 latency, and average cost are visible as accessible text with those values
-
-**Scenario: A failing latest run shows a fail badge**
-- Given the latest report has `passed=false`
-- When the eval view is opened
-- Then a fail badge is shown (`/fail/i`)
-- And the numeric metrics still render
-
-**Scenario: A per-case table lists golden cases**
-- Given a report with two cases `case-1` (pass) and `case-2` (fail)
-- When the eval view is opened
-- Then a `role=table` (or grid) includes those case ids
-- And expected vs predicted category are shown
-- And pass/fail is distinguishable per row via accessible text
-
-**Scenario: Empty / no-eval-run state renders without crashing**
-- Given the latest-eval endpoint returns `404` or an empty payload
-- When the eval view is opened
-- Then the page does not crash or show an uncaught error overlay
-- And an accessible empty-state message explains that no eval run is available
-- And the ticket-submit view still remains reachable

@@ -1,7 +1,8 @@
 ## Technical Constraints
-- Python 3.12 package `issue-triage` adds a FastAPI app (uvicorn-runnable) that uses M5 `submit_ticket` / job lookup against real PostgreSQL 16. Runtime extras include FastAPI and uvicorn; `.env.example` still contains no secret values.
-- JSON contracts: `POST /tickets` (header `Idempotency-Key`, body `{title, body, metadata?}`), `GET /tickets/{id}`, `GET /tickets?limit&offset`, `GET /health/live`, `GET /health/ready`. Structured 422 envelope `{ "error": { "code": str, "message": str, "field": str | null } }` for validation failures (not an ad-hoc string).
-- Tests run 100% offline with FastAPI `TestClient` (or httpx `ASGITransport`) against real PostgreSQL 16 (`pgvector/pgvector:pg16`). Readiness-failure is simulated by pointing `DATABASE_URL` at an unusable host, not by mocking the SQL driver. Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
+- Depends on: M4. Owns: `src/issue_triage/api/app.py`, `src/issue_triage/api/tickets.py`, `src/issue_triage/api/__init__.py`, `tests/test_tickets_api.py`. Parallel with M5. Adds FastAPI/uvicorn to package extras; do not add health routes (M14) or telemetry (M11).
+- Python 3.12 FastAPI app (uvicorn-runnable) uses M4 `submit_ticket` / job lookup against real PostgreSQL 16. JSON contracts: `POST /tickets` (header `Idempotency-Key`, body `{title, body, metadata?}`), `GET /tickets/{id}`, `GET /tickets?limit&offset`.
+- `triage_result` is always present on GET-by-id and is `null` until M7 persists a row. Structured error envelopes for 409 and 404 use `{ "error": { "code": str, "message": str, "field": str | null } }`; missing-title / missing-header 422 envelopes are M14.
+- Tests run 100% offline with FastAPI `TestClient` (or httpx `ASGITransport`) against real PostgreSQL 16. Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
 ## Feature: Ticket Submission & Lookup API
 
@@ -78,58 +79,3 @@
 - When `POST /tickets` is sent with `{"title": "T", "body": "", "unknown_field": 1}` and a valid `Idempotency-Key`
 - Then the status is `202`
 - And the extra field is not required to be echoed
-
-## Feature: Health & Validation Error Contracts
-
-**Scenario: GET /health/live returns 200 without touching Postgres**
-- Given the app process is running even if `DATABASE_URL` is unusable
-- When `GET /health/live` is sent
-- Then the status is `200`
-- And the body is JSON including `{"status": "live"}`
-
-**Scenario: GET /health/ready returns 200 when Postgres is reachable**
-- Given a reachable migrated PostgreSQL 16
-- When `GET /health/ready` is sent
-- Then the status is `200`
-- And the body is JSON including `{"status": "ready"}`
-- And the handler executed a real connectivity check (`SELECT 1` or equivalent) against Postgres
-
-**Scenario: GET /health/ready returns 503 when Postgres is unreachable**
-- Given `DATABASE_URL` points at a closed port / non-listening host
-- When `GET /health/ready` is sent
-- Then the status is `503`
-- And the structured error envelope has `error.code="not_ready"`
-- And `GET /health/live` on the same app still returns `200`
-
-**Scenario: Missing title returns structured 422**
-- Given a client
-- When `POST /tickets` is sent with `Idempotency-Key` and JSON `{"body": "x"}` (no `title`)
-- Then the status is `422`
-- And the envelope is `error.code="validation_error"`, `error.field="title"`
-
-**Scenario: Blank title returns structured 422**
-- Given a client
-- When `POST /tickets` is sent with `Idempotency-Key` and JSON `{"title": "   ", "body": "x"}`
-- Then the status is `422`
-- And the envelope is `error.code="validation_error"`, `error.field="title"`
-- And no ticket row is inserted
-
-**Scenario: Missing Idempotency-Key returns structured 422**
-- Given a client
-- When `POST /tickets` is sent with JSON `{"title": "T", "body": "x"}` and no `Idempotency-Key` header
-- Then the status is `422`
-- And the envelope is `error.code="validation_error"`, `error.field="Idempotency-Key"`
-- And no ticket row is inserted
-
-**Scenario: Blank Idempotency-Key returns structured 422**
-- Given a client
-- When `POST /tickets` is sent with `Idempotency-Key: "  "` and a valid title
-- Then the status is `422`
-- And the envelope is `error.code="validation_error"`, `error.field="Idempotency-Key"`
-- And no ticket row is inserted
-
-**Scenario: Empty JSON body returns structured 422**
-- Given a client
-- When `POST /tickets` is sent with `Idempotency-Key` and body `{}`
-- Then the status is `422`
-- And `error.field="title"`

@@ -1,5 +1,6 @@
 ## Technical Constraints
-- Python 3.12 package `issue-triage` instruments FastAPI, psycopg/SQLAlchemy queries, `claim_jobs` / worker process, `hybrid_search`, and each `TriageLLMProvider` / tool call with OpenTelemetry traces and metrics. Tests install an in-memory `SpanExporter` and `MetricReader` (zero external collector, zero Jaeger, zero OTLP network). Production export is OTLP; `.env.example` may list `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` with no secret values.
+- Depends on: M7, M9. Owns: `src/issue_triage/telemetry.py`, `tests/test_telemetry.py`, the Compose `observability` profile (OTLP collector + Jaeger services). Parallel with M8 and M14. May add `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` to `.env.example` (no secret values) and OpenTelemetry Python extras.
+- Python 3.12 package `issue-triage` instruments FastAPI (M9), psycopg/SQLAlchemy queries, `claim_jobs` / worker process (M7), `hybrid_search` (M6), and each `TriageLLMProvider` / tool call with OpenTelemetry traces and metrics. Tests install an in-memory `SpanExporter` and `MetricReader` (zero external collector, zero Jaeger, zero OTLP network). Production export is OTLP.
 - Docker Compose adds an `observability` profile running a local OTLP collector and Jaeger so a developer can attach without changing application code. Tests never require that profile.
 - Span names/attributes below are the verifier contract. Scenario names map 1:1 to pytest cases against real PostgreSQL 16 plus the in-memory exporter. Zero comments and zero docstrings in code.
 
@@ -70,7 +71,7 @@
 - And values are strictly greater than zero for the exercised path
 
 **Scenario: Docker Compose observability profile starts a local OTLP collector and Jaeger**
-- Given the repository `docker-compose.yml`
+- Given the repository Compose files
 - When the `observability` profile is inspected (compose config, not a live pull in CI unless opted in)
 - Then it defines an OTLP collector service and a Jaeger service under profile `observability`
 - And the default `docker compose up` (no profiles) does not require those images to be healthy for Postgres-only tests

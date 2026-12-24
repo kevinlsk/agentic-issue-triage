@@ -1,7 +1,8 @@
 ## Technical Constraints
-- Python 3.12 package `issue-triage` adds an offline eval harness (`python -m issue_triage eval`) that reads a checked-in golden dataset of 30–50 cases, scores each run with deterministic functions plus an injectable LLM-as-judge provider (`FakeJudgeProvider` in tests), and writes JSON + Markdown reports. Thresholds live in a checked-in file (for example `evals/thresholds.json`).
-- Golden cases are derived from real `pydantic/pydantic` closed issues (titles/bodies/labels sufficient to route the eight-class taxonomy) plus adversarial guardrail/escalation cases (injection, PII, hallucinated citations, low confidence). The pytest suite and CI use `DeterministicEmbeddingProvider`, `FakeTriageLLMProvider`, and `FakeJudgeProvider` — zero GitHub and zero AWS calls.
-- GitHub Actions workflow (`.github/workflows/ci.yml`) on every pull request and every push to `main`: ruff, mypy, pytest against a `pgvector/pgvector:pg16` service container, then the offline golden eval gate. Scenario names map 1:1 to pytest cases (workflow shape is asserted by reading the YAML plus a dry composition where practical). Zero comments and zero docstrings in code.
+- Depends on: M7, M8. Owns: `evals/` (golden dataset + fixtures, not `thresholds.json`), `src/issue_triage/eval.py`, `tests/test_eval.py`. Parallel with M13 and M16. Threshold file and CI workflow are M17.
+- Python 3.12 package `issue-triage` adds an offline eval harness (`python -m issue_triage eval`) that reads a checked-in golden dataset of 30–50 cases, scores each run with deterministic functions plus an injectable LLM-as-judge provider (`FakeJudgeProvider` in tests), and writes JSON + Markdown reports.
+- Golden cases are derived from real `pydantic/pydantic` closed issues (titles/bodies/labels sufficient to route the eight-class taxonomy) plus adversarial guardrail/escalation cases (injection, PII, hallucinated citations, low confidence). The pytest suite uses `DeterministicEmbeddingProvider`, `FakeTriageLLMProvider`, and `FakeJudgeProvider` — zero GitHub and zero AWS calls.
+- Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
 ## Feature: Golden Dataset & Scorers
 
@@ -82,54 +83,3 @@
 - When the harness starts
 - Then it exits non-zero naming the path
 - And it does not create a passing report
-
-## Feature: GitHub Actions Regression Gate
-
-**Scenario: The threshold evaluator passes when every metric meets its floor or ceiling**
-- Given metrics at or better than checked-in thresholds (floors for `schema_validity`, `routing_accuracy`, `routing_macro_f1`, `citation_existence`, `guardrail_catch_rate`, `groundedness`; ceilings for `p95_latency_ms`, `avg_cost_usd`)
-- When `evaluate_thresholds(metrics, thresholds)` runs
-- Then it returns `passed=true`
-- And the process exit code is `0`
-
-**Scenario: The threshold evaluator fails with an exact per-metric diff when any metric regresses**
-- Given `routing_accuracy` threshold floor `0.80` and actual `0.70`, and all other metrics in bounds
-- When `evaluate_thresholds` runs
-- Then it returns `passed=false` and exit code non-zero
-- And the message includes metric name `routing_accuracy`, actual `0.70`, threshold `0.80`, and signed diff `-0.10`
-- And in-bound metrics are not reported as failures
-
-**Scenario Outline: Each metric kind is compared with the correct inequality**
-- Given threshold `<kind>` of `<metric>` equal to `<threshold>` and actual `<actual>`
-- When `evaluate_thresholds` runs
-- Then `<passed>` is the result
-
-**Examples:**
-
-| metric | kind | threshold | actual | passed |
-| --- | --- | --- | --- | --- |
-| `routing_accuracy` | floor | `0.80` | `0.80` | `true` |
-| `routing_accuracy` | floor | `0.80` | `0.799` | `false` |
-| `p95_latency_ms` | ceiling | `2000` | `2000` | `true` |
-| `p95_latency_ms` | ceiling | `2000` | `2001` | `false` |
-| `avg_cost_usd` | ceiling | `0.05` | `0.05` | `true` |
-| `groundedness` | floor | `0.70` | `0.70` | `true` |
-
-**Scenario: Multiple failing metrics are all listed**
-- Given `routing_accuracy` and `guardrail_catch_rate` both below floor
-- When `evaluate_thresholds` runs
-- Then the failure output names both metrics with actual, threshold, and diff
-- And `passed=false`
-
-**Scenario: GitHub Actions runs lint, typecheck, pytest, and the eval gate on every PR**
-- Given `.github/workflows/ci.yml`
-- When a pull_request event would run (asserted by workflow YAML)
-- Then jobs or steps run `ruff check .`, `mypy src`, `pytest` against a `pgvector/pgvector:pg16` service container with `DATABASE_URL` pointing at that service, and `python -m issue_triage eval` (or equivalent) using the golden file and fake providers
-- And the eval step is gated so a threshold failure fails the workflow
-- And the workflow also runs on `push` to `main`
-- And no step requires `GITHUB_TOKEN` for corpus fetch or AWS credentials for Bedrock
-
-**Scenario: CI pytest is offline**
-- Given the CI workflow environment
-- When pytest runs
-- Then it does not call `api.github.com` or `bedrock-runtime`
-- And it uses `DeterministicEmbeddingProvider` / fake LLM providers

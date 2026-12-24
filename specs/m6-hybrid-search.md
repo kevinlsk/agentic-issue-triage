@@ -1,7 +1,8 @@
 ## Technical Constraints
-- Python 3.12 package `issue-triage` exposes `hybrid_search(conn, *, table, query_text, query_embedding, metadata_filter=None, limit=10, candidate_k=50, rrf_k=60) -> list[SearchHit]` over M1 `historical_issues` and `documents` (`vector(1024)` HNSW cosine + generated `tsvector` GIN).
+- Depends on: M3, M5. Owns: `src/issue_triage/search.py`, `tests/test_search.py`.
+- Python 3.12 package `issue-triage` exposes `hybrid_search(conn, *, table, query_text, query_embedding, metadata_filter=None, limit=10, candidate_k=50, rrf_k=60) -> list[SearchHit]` over M1 `historical_issues` and `documents` (`vector(1024)` HNSW cosine + generated `tsvector` GIN). Tests seed rows via M5 `ingest_corpus` or equivalent SQL using M3 `DeterministicEmbeddingProvider`.
 - Reciprocal Rank Fusion uses `rrf_score = 1/(rrf_k + rank_vec) + 1/(rrf_k + rank_text)` for rows present in both candidate lists; a missing list contributes `0`. Default `rrf_k` is `60`. Vector order is `embedding <=> query_embedding` (rank `1` = nearest). Text order is `tsv @@ plainto_tsquery('english', query_text)` sorted by `ts_rank_cd` descending (rank `1` = highest). Optional `metadata_filter` is applied as JSONB containment `metadata @> :filter` on both lists.
-- Tests run 100% offline against real PostgreSQL 16 (`pgvector/pgvector:pg16`) with `DeterministicEmbeddingProvider` (M3). Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
+- Tests run 100% offline against real PostgreSQL 16 (`pgvector/pgvector:pg16`). Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
 ## Feature: Hybrid Search & Metadata Filtering
 
