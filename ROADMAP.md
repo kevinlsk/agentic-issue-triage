@@ -21,7 +21,7 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 | [M15 — Reproducible Query Benchmarks](#m15--reproducible-query-benchmarks) | Planned | [`specs/m15-query-benchmarks.md`](specs/m15-query-benchmarks.md) | Reproducible `EXPLAIN (ANALYZE, BUFFERS)` Benchmarks | M4, M6 |
 | [M16 — Terraform Tests, Policy Checks & Spin-Up/Tear-Down](#m16--terraform-tests-policy-checks--spin-uptear-down) | Planned | [`specs/m16-terraform-tests-and-lifecycle.md`](specs/m16-terraform-tests-and-lifecycle.md) | `terraform test` / Policy Checks & Spin-Up/Tear-Down Workflow | M12 |
 | [M17 — GitHub Actions Eval Regression Gate](#m17--github-actions-eval-regression-gate) | Planned | [`specs/m17-eval-ci-regression-gate.md`](specs/m17-eval-ci-regression-gate.md) | GitHub Actions Regression Gate | M10 |
-| [M18 — Next.js Eval Metrics View](#m18--nextjs-eval-metrics-view) | Planned | [`specs/m18-nextjs-eval-metrics-ui.md`](specs/m18-nextjs-eval-metrics-ui.md) | Eval Metrics View | M10, M13 |
+| [M18 — Next.js Eval Metrics View](#m18--nextjs-eval-metrics-view) | Planned | [`specs/m18-nextjs-eval-metrics-ui.md`](specs/m18-nextjs-eval-metrics-ui.md) | Eval Metrics View | M10, M13, M17 |
 
 ## Parallel Execution Waves
 
@@ -40,7 +40,8 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 - **Wave 4:** M7, M15 (after M4+M6).
 - **Wave 5:** M8 (after M7), M13 (after M7+M9), M14 (after M9).
 - **Wave 6:** M10 (after M7+M8), M11 (after M8+M14), M16 (after M12).
-- **Wave 7:** M17 (after M10), M18 (after M10+M13).
+- **Wave 7:** M17 (after M10).
+- **Wave 8:** M18 (after M10+M13+M17).
 
 ## M1 — Project Scaffold & Postgres Schema
 
@@ -147,6 +148,6 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 
 ## M18 — Next.js Eval Metrics View
 
-*Planned. Spec: [`specs/m18-nextjs-eval-metrics-ui.md`](specs/m18-nextjs-eval-metrics-ui.md). Depends on: M10, M13. Owns: `web/app/evals/`, `web/public/evals/latest.json`, `web/e2e/evals.spec.ts`.*
+*Planned. Spec: [`specs/m18-nextjs-eval-metrics-ui.md`](specs/m18-nextjs-eval-metrics-ui.md). Depends on: M10, M13, M17. Owns: `web/app/evals/`, `web/public/evals/latest.json`, `web/e2e/evals.spec.ts`.*
 
 1. **Eval Metrics View** — Render golden-eval scores from a static bundled JSON report (functional Playwright suite and visual sign-off).

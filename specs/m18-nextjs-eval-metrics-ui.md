@@ -1,5 +1,5 @@
 ## Technical Constraints
-- Depends on: M10, M13. Owns: `web/app/evals/`, `web/public/evals/latest.json`, `web/e2e/evals.spec.ts`. Does not rewrite M13 ticket routes. Does not add a FastAPI `GET /evals/latest` route (keeps M18 purely inside `web/`).
+- Depends on: M10, M13, M17. Owns: `web/app/evals/`, `web/public/evals/latest.json`, `web/e2e/evals.spec.ts`. Does not rewrite M13 ticket routes. Does not add a FastAPI `GET /evals/latest` route (keeps M18 purely inside `web/`).
 - Parallel-wave isolation: this milestone does not edit `tests/conftest.py`, `api/app.py`, or M13 ticket routes.
 - Next.js eval-metrics view reads a **static bundled JSON file** at `web/public/evals/latest.json` (or an equivalent path imported from `web/public/evals/`). The file is the M10 `report.json` object plus `passed` from M17 `evaluate_thresholds` (copied in at eval-gate time). Playwright functional tests query **only** accessible roles, names, labels, and text. Tests stub or replace that static file; they never call an unowned HTTP eval endpoint.
 - Scenario names map 1:1 to Playwright tests. Zero comments and zero docstrings in application TypeScript. Functional suite must pass without a visual baseline directory present.
@@ -19,10 +19,11 @@
 - And the numeric metrics still render
 
 **Scenario: A per-case table lists golden cases**
-- Given a report with two cases `case-1` (pass) and `case-2` (fail)
+- Given a report with two cases whose M10 per-case scores are: `case-1` with `category_match=true`, `escalation_match=true`, `citation_existence=true`; `case-2` with `category_match=true`, `escalation_match=false`, `citation_existence=true`
 - When the eval view is opened
 - Then a `role=table` (or grid) includes those case ids
 - And expected vs predicted category are shown
+- And a case row **passes** iff `category_match == true` and `escalation_match == true` and `citation_existence == true`, computed deterministically from those M10 per-case scores (`case-1` pass, `case-2` fail)
 - And pass/fail is distinguishable per row via accessible text
 
 **Scenario: Empty / missing static report renders without crashing**

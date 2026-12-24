@@ -81,7 +81,7 @@
 - Then `deletion_protection` is `false` and `skip_final_snapshot` is `true`
 - And given `demo_mode=false`, `deletion_protection` is `true` and `skip_final_snapshot` is `false`
 
-**Scenario: PR #12 offline verifier runs without AWS credentials**
+**Scenario: M12 offline verifier runs without AWS credentials**
 - Given a clean checkout of `infra/`
 - When `terraform fmt -check -recursive`, `terraform init -backend=false && terraform validate`, and the module-structure `terraform test` suite run
 - Then each command exits `0`

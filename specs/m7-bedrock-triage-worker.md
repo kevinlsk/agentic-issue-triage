@@ -1,7 +1,7 @@
 ## Technical Constraints
 - Depends on: M4, M6. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `src/issue_triage/pricing.py`, the Alembic revision that creates `triage_results`, `tests/test_worker.py`, `tests/fixtures_m7.py`. Edits: `src/issue_triage/api/tickets.py` (join `triage_results` into `GET /tickets/{id}` after M9 ships the null stub). Parallel with M15. May append `BEDROCK_TRIAGE_MODEL` to `.env.example` (no secret values).
 - Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m7.py` or fixtures local to `tests/test_worker.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
-- Python 3.12 package `issue-triage` adds a worker (`python -m issue_triage worker`) that `claim_jobs` (M4), runs a structured tool-calling loop through `TriageLLMProvider` (Bedrock Converse API behind the protocol; `FakeTriageLLMProvider` is the only provider tests construct), and persists a schema-validated `TriageResult` then `complete_job`. Alembic adds `triage_results` (unique `ticket_id` FK → `tickets` ON DELETE CASCADE).
+- Python 3.12 package `issue-triage` adds a worker (`python -m issue_triage worker`) that `claim_jobs` (M4) under a stable `worker_id`, runs a structured tool-calling loop through `TriageLLMProvider` (Bedrock Converse API behind the protocol; `FakeTriageLLMProvider` is the only provider tests construct), and persists a schema-validated `TriageResult` then `complete_job(job_id, worker_id)`. Failures call `fail_job(job_id, worker_id, error, backoff_seconds=...)`. Alembic adds `triage_results` (unique `ticket_id` FK → `tickets` ON DELETE CASCADE). If `complete_job` / `fail_job` raises a stale-owner domain error (lease reclaimed by another worker), this worker must **not** insert or upsert `triage_results` for that ticket.
 - Tools exposed to the model are exactly `search_docs` and `search_similar_issues` (M6 `hybrid_search`). Max tool-call rounds per job is `8`. Transient LLM backoff is `min(1.0 * 2 ** retry_count, 60.0)` seconds (`fail_job` backoff argument).
 - **`triage_result` JSON contract** (stored by M7 on `triage_results` and returned by `GET /tickets/{id}` after M7 wires the join; M9 returns `null` and never queries this table):
 
@@ -137,6 +137,13 @@
 - When M7's migration is applied and a result is persisted for ticket `T`
 - Then `GET /tickets/{T}` returns `triage_result` matching the contract above
 - And `GET /tickets/{U}` for a ticket with no row still returns `"triage_result": null`
+
+**Scenario: A worker whose lease was reclaimed does not overwrite triage_results**
+- Given worker `"a"` claimed a job, produced a schema-valid result, and meanwhile worker `"b"` reclaimed the stale lease
+- When `"a"` attempts to persist and `complete_job(job_id, worker_id="a")`
+- Then M4 raises a stale-owner domain error
+- And `"a"` does not insert or upsert `triage_results`
+- And the job remains `in_progress` with `claimed_by="b"`
 
 **Scenario: Worker idle on an empty queue is a clean no-op**
 - Given no claimable jobs

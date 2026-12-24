@@ -28,9 +28,9 @@
 - Given an `IssueRecord` with `number=42`, `title="T"`, `body="First paragraph.\n\nSecond."`, `html_url="https://github.com/pydantic/pydantic/issues/42"`, `closed_at="2024-01-02T03:04:05Z"`, `labels=("bug v2", "documentation")`
 - When `ingest_corpus` is called with `repo="pydantic/pydantic"`
 - Then the row has `github_issue_number=42`, `title="T"`, `body` equal to the record body, `raw_labels` equal to `["bug v2", "documentation"]`
-- And `triage_category` equals `map_triage_category(("bug v2", "documentation"))` (`bug` wins over `documentation` per M2 priority)
+- And `triage_category` equals `map_triage_category(("bug v2", "documentation"))` (`documentation` wins over `bug` per M2 priority)
 - And `resolution_summary` equals `extract_resolution_summary` of that body (`"First paragraph."`, truncated at 240)
-- And `metadata` is exactly `{"repo": "pydantic/pydantic", "html_url": "https://github.com/pydantic/pydantic/issues/42", "closed_at": "2024-01-02T03:04:05Z", "triage_category": "bug"}`
+- And `metadata` is exactly `{"repo": "pydantic/pydantic", "html_url": "https://github.com/pydantic/pydantic/issues/42", "closed_at": "2024-01-02T03:04:05Z", "triage_category": "documentation"}`
 
 **Scenario: DocumentRecord chunks store markdown metadata**
 - Given a `DocumentRecord` that chunks to one `Chunk` at `("docs/a.md", 0)`

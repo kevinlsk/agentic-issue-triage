@@ -3,7 +3,8 @@
 - Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m4.py` or fixtures local to `tests/test_queue.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
 - Python 3.12 package `issue-triage` exposes `submit_ticket`, `claim_jobs`, `complete_job`, and `fail_job` over M1 `tickets` and `triage_jobs` (`SELECT ... FOR UPDATE SKIP LOCKED` on partial index `triage_jobs_claim_idx`, unique `idempotency_key` and `ticket_id`). Default `max_retries` is `3`. Default `claim_timeout_seconds` is `300` (uses M1 `triage_jobs.claimed_at`; there is no `started_at` column).
 - `submit_ticket(conn, *, idempotency_key: str, title: str, body: str, metadata: dict[str, Any] | None = None) -> SubmitResult`. `metadata=None` is stored as `{}`. `SubmitResult` has `ticket`, `job`, and `outcome` where `outcome` is exactly one of `"created"` (new insert), `"replayed"` (idempotent match: same key and same `title`/`body`/`metadata`), or `"conflict"` (same key, different payload). Callers never see a raw unique-violation. M9 maps `created` → `202`, `replayed` → `200`, `conflict` → `409`.
-- Claim SQL (one transaction) selects rows that are either (`status IN ('pending', 'failed') AND available_at <= now() AND retry_count < max_retries`) **or** (`status = 'in_progress' AND claimed_at IS NOT NULL AND claimed_at <= now() - make_interval(secs => claim_timeout_seconds)`), `ORDER BY available_at ASC, created_at ASC`, `LIMIT batch_size`, `FOR UPDATE SKIP LOCKED`, then sets `status='in_progress'`, `claimed_at=now()`, `claimed_by=worker_id`. Fresh `in_progress` rows (`claimed_at` within the timeout) are not selected.
+- `complete_job(conn, job_id, worker_id)` and `fail_job(conn, job_id, worker_id, error, *, backoff_seconds)`. Both verify `claimed_by == worker_id` and `status == 'in_progress'`. A mismatched `worker_id` (stale owner whose lease was reclaimed) raises a domain error and does not mutate `status`, `retry_count`, `last_error`, `claimed_by`, or `claimed_at`.
+- Claim SQL (one transaction) selects rows that are either (`status IN ('pending', 'failed') AND available_at <= now() AND retry_count < max_retries`) **or** (`status = 'in_progress' AND claimed_at IS NOT NULL AND claimed_at <= now() - make_interval(secs => claim_timeout_seconds)`), `ORDER BY available_at ASC, created_at ASC`, `LIMIT batch_size`, `FOR UPDATE SKIP LOCKED`. Fresh `in_progress` rows (`claimed_at` within the timeout) are not selected. For a selected **stale** `in_progress` row: if `retry_count >= max_retries`, set `status='dead_letter'` and **do not** return it; otherwise increment `retry_count` by 1, set `status='in_progress'`, `claimed_at=now()`, `claimed_by=worker_id`, and return it. Newly claimed `pending`/`failed` rows set `status='in_progress'`, `claimed_at=now()`, `claimed_by=worker_id` without incrementing `retry_count`.
 - Tests run 100% offline against real PostgreSQL 16 (`pgvector/pgvector:pg16`), including a multi-connection claim test and a duplicate-key race. Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
 ## Feature: SELECT ... FOR UPDATE SKIP LOCKED Ticket Queue
@@ -70,59 +71,73 @@
 - And the other four rows keep their original `status`
 
 **Scenario: A stale in_progress job is reclaimable after claim_timeout_seconds**
-- Given `claim_timeout_seconds=300` and an `in_progress` job whose `claimed_at` is `301` seconds in the past (test sets the column or uses an injected clock)
+- Given `claim_timeout_seconds=300` and an `in_progress` job with `retry_count=0`, `max_retries=3`, and `claimed_at` `301` seconds in the past (test sets the column or uses an injected clock)
 - And a second `in_progress` job whose `claimed_at` is `10` seconds in the past
-- When `claim_jobs` is called with `batch_size=10`
+- When `claim_jobs` is called with `batch_size=10` by `worker_id="b"`
 - Then only the stale job is returned
-- And its `claimed_by` is the new `worker_id` and `claimed_at` is advanced to now
-- And `retry_count` is unchanged (reclaim is not `fail_job`)
+- And its `claimed_by` is `"b"` and `claimed_at` is advanced to now
+- And `retry_count` is `1` (reclaim increments so a crashing worker cannot loop forever)
 - And the fresh `in_progress` job is not returned
 
+**Scenario: A stale in_progress job at max_retries is dead-lettered instead of reclaimed**
+- Given an `in_progress` job with `retry_count=3`, `max_retries=3`, and `claimed_at` older than `claim_timeout_seconds`
+- When `claim_jobs` is called with `batch_size=10`
+- Then that job is not returned
+- And its `status` is `'dead_letter'` with `retry_count=3`
+- And subsequent `claim_jobs` never returns it
+
+**Scenario: complete_job and fail_job reject a stale worker_id after reclaim**
+- Given worker `"a"` claimed a job and then worker `"b"` reclaimed it after `claim_timeout_seconds`
+- When `"a"` calls `complete_job(job_id, worker_id="a")` or `fail_job(job_id, worker_id="a", error="late")`
+- Then a clear domain error is raised (stale owner)
+- And `status` remains `'in_progress'`, `claimed_by` remains `"b"`, and `retry_count` / `last_error` are unchanged
+- And `"b"` can still `complete_job(job_id, worker_id="b")` successfully
+
 **Scenario: A failed job with a future backoff is unclaimable until available_at elapses**
-- Given a claimed job
-- When `fail_job` is called with a backoff of 30 seconds
+- Given a claimed job owned by `worker_id="a"`
+- When `fail_job` is called with `worker_id="a"` and a backoff of 30 seconds
 - Then `status='failed'`, `retry_count` is incremented by 1, `last_error` equals the supplied message, and `available_at` is approximately `now() + 30s`
 - And `claim_jobs` returns `[]` while `available_at` is still in the future
 - And after `available_at` is in the past (test sets the column or uses a clock/injected `now`), `claim_jobs` returns that job
 
 **Scenario: Zero backoff is immediately reclaimable**
-- Given a claimed job
-- When `fail_job` is called with backoff `0`
+- Given a claimed job owned by `worker_id="a"`
+- When `fail_job` is called with `worker_id="a"` and backoff `0`
 - Then a subsequent `claim_jobs` on a new transaction can claim it
 
 **Scenario: Reaching max_retries transitions the job to dead_letter**
 - Given a job with `max_retries=3` and `retry_count=0`
-- When it is claimed and `fail_job` is called three times (re-claiming after each non-terminal fail)
+- When it is claimed and `fail_job` is called three times with the claiming `worker_id` (re-claiming after each non-terminal fail)
 - Then after the third `fail_job`, `status='dead_letter'` and `retry_count=3`
 - And subsequent `claim_jobs` never returns it
 
 **Scenario: complete_job marks completed and clears last_error**
-- Given a claimed job that previously had `last_error` set from an earlier fail-and-reclaim
-- When `complete_job` is called
+- Given a claimed job owned by `worker_id="a"` that previously had `last_error` set from an earlier fail-and-reclaim
+- When `complete_job` is called with `worker_id="a"`
 - Then `status='completed'`, `last_error` is `NULL`, and `updated_at` advances
 - And subsequent `claim_jobs` never returns it
 
 **Scenario: complete_job on a missing or terminal job raises a domain error**
 - Given no job with id `U`, a job already `completed`, and a job already `dead_letter`
-- When `complete_job` is called with each of those ids
+- When `complete_job` is called with each of those ids and any `worker_id`
 - Then a clear domain error is raised
 - And the `completed` / `dead_letter` rows are not mutated (status, `last_error`, `retry_count` unchanged)
 
 **Scenario: fail_job on a missing or terminal job raises a domain error**
 - Given no job with id `U`, a job already `completed`, and a job already `dead_letter`
-- When `fail_job` is called with each of those ids
+- When `fail_job` is called with each of those ids and any `worker_id`
 - Then a clear domain error is raised
 - And the terminal rows are not mutated and no new backoff is applied
 
 **Scenario: complete_job and fail_job on a still-pending unclaimed job raise a domain error**
 - Given a `pending` job that has never been claimed
-- When `complete_job` or `fail_job` is called
+- When `complete_job` or `fail_job` is called with any `worker_id`
 - Then a clear domain error is raised
 - And the row stays `pending` with `retry_count=0`
 
 **Scenario: A second complete_job after a successful complete is a domain error**
 - Given a job that `complete_job` already transitioned to `completed`
-- When `complete_job` is called again
+- When `complete_job` is called again with the original `worker_id`
 - Then a clear domain error is raised
 - And the row remains a single `completed` job
 
