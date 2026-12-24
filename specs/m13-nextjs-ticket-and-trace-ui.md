@@ -1,7 +1,9 @@
 ## Technical Constraints
-- Depends on: M9, M11. Owns: `web/package.json`, `web/app/` ticket/home routes (not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`. Parallel with M10 and M16.
-- Next.js App Router demo UI (TypeScript) talks to the M9 FastAPI service and can render M11 trace fields. Playwright functional tests query **only** accessible roles, names, labels, and text — no DOM snapshots, no CSS-class selectors, no `page.locator('#id')` as the primary assertion. Visual tests use deterministic fixture data and are not locked as CI baselines until screenshots are human-signed-off.
-- The UI covers ticket submit (sample issue picker or custom title/body), pending → completed triage card (category, priority, escalation badge, drafted reply, citations), an execution-trace panel, and error/retry. Eval-metrics view is M18.
+- Depends on: M7, M9. Owns: `web/app/` ticket/home routes (not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`. Parallel with M8 and M14 (disjoint `web/` vs Python). Does **not** depend on M11: traces and cost come from M7-stored `triage_result.trace` and `triage_result.usage` on `GET /tickets/{id}`.
+- Parallel-wave isolation: this milestone does not edit `tests/conftest.py`, `pyproject.toml`, `.env.example`, `worker.py`, or `api/app.py`.
+- Next.js App Router demo UI (TypeScript) talks to the M9 FastAPI service. Playwright functional tests query **only** accessible roles, names, labels, and text — no DOM snapshots, no CSS-class selectors, no `page.locator('#id')` as the primary assertion. Visual tests use deterministic fixture data and are not locked as CI baselines until screenshots are human-signed-off.
+- The UI covers ticket submit (sample issue picker or custom title/body), pending → completed triage card (category, priority, escalation badge, drafted reply, citations `{title, id}` with `snippet` revealed on click from the GET payload — no extra API route), an execution-trace panel (from `triage_result.trace` / `usage`), and error/retry. Eval-metrics view is M18.
+- Citation objects follow the M7 contract `{id, source_type, title, snippet}`. Stub fixtures in Playwright must use that shape.
 - Scenario names map 1:1 to Playwright tests. Zero comments and zero docstrings in application TypeScript (Playwright test titles may be the scenario names). Functional suite must pass without a visual baseline directory present.
 
 ## Feature: Ticket Submission & Live Trace/Citation View
@@ -27,17 +29,18 @@
 - And focus is moved to the title textbox (or the error is programmatically associated with it)
 
 **Scenario: Completed triage card shows category, priority, escalation badge, reply, and citations**
-- Given a stub API that returns a completed ticket with `category="json_schema"`, `priority="high"`, `escalated=true`, `drafted_reply="..."`, and two citations `{title: "Extra fields", id: A}` and `{title: "model_config", id: B}`
+- Given a stub `GET /tickets/{id}` that returns a completed ticket with `triage_result` matching the M7 contract (`category="json_schema"`, `priority="high"`, `escalated=true`, `drafted_reply="..."`, citations `[{id: A, source_type: "document", title: "Extra fields", snippet: "..."}, {id: B, source_type: "historical_issue", title: "model_config", snippet: "..."}]`)
 - When the user submits and the card completes
 - Then the card exposes category `json_schema` and priority `high` as accessible text
 - And an escalation badge/text is present (`role=status` or text matching `/escalat/i`)
 - And the drafted reply text is visible
 - And each citation is a `role=link` or `role=button` whose accessible name includes the citation title
 
-**Scenario: Clicking a citation reveals the source snippet**
-- Given a completed card with citation `"Extra fields"`
+**Scenario: Clicking a citation reveals the source snippet from the GET payload**
+- Given a completed card with citation `"Extra fields"` whose stub object includes `snippet`
 - When the user activates that citation
-- Then a dialog, region, or expanded panel shows the citation title and a content snippet
+- Then a dialog, region, or expanded panel shows the citation title and that `snippet`
+- And no additional HTTP route is requested for the snippet
 - And it can be dismissed via an accessible close control
 
 **Scenario: Non-escalated tickets do not show the escalation badge**
@@ -46,10 +49,10 @@
 - Then no escalation badge is present
 - And category, priority, and reply still render
 
-**Scenario: The execution trace panel expands tool calls, timings, and token/cost**
-- Given a completed ticket whose `trace` lists `search_docs` (12 ms) and `search_similar_issues` (8 ms) and usage `{input_tokens: 100, output_tokens: 40, estimated_cost_usd: 0.002}`
+**Scenario: The execution trace panel expands tool calls, timings, and token/cost from triage_result**
+- Given a completed ticket whose `triage_result.trace` lists `search_docs` (12 ms) and `search_similar_issues` (8 ms) and `triage_result.usage` is `{model_id: "fake-triage", input_tokens: 100, output_tokens: 40, estimated_cost_usd: 0.002}`
 - When the user activates the control named `/trace/i` (collapsed by default)
-- Then the expanded region lists both tool names, their timings, and the token/cost breakdown
+- Then the expanded region lists both tool names, their timings, and the token/cost breakdown from `usage` (not from OTel)
 - And activating the control again collapses the region (tools no longer visible)
 
 **Scenario: An API 500 surfaces an accessible error banner with retry**

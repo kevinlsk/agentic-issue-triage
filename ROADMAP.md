@@ -14,9 +14,9 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 | [M8 — Input/Output Guardrails & Escalation](#m8--inputoutput-guardrails--escalation) | Planned | [`specs/m8-triage-guardrails-and-escalation.md`](specs/m8-triage-guardrails-and-escalation.md) | Input/Output Guardrails & Escalation | M7 |
 | [M9 — FastAPI Ticket Submission & Lookup API](#m9--fastapi-ticket-submission--lookup-api) | Planned | [`specs/m9-fastapi-ticket-api.md`](specs/m9-fastapi-ticket-api.md) | Ticket Submission & Lookup API | M4 |
 | [M10 — Golden Eval Dataset & Scorers](#m10--golden-eval-dataset--scorers) | Planned | [`specs/m10-golden-eval-dataset-and-scorers.md`](specs/m10-golden-eval-dataset-and-scorers.md) | Golden Dataset & Scorers | M7, M8 |
-| [M11 — OpenTelemetry Distributed Traces & Metrics](#m11--opentelemetry-distributed-traces--metrics) | Planned | [`specs/m11-opentelemetry-observability.md`](specs/m11-opentelemetry-observability.md) | Distributed Traces & Metrics | M7, M9 |
+| [M11 — OpenTelemetry Distributed Traces & Metrics](#m11--opentelemetry-distributed-traces--metrics) | Planned | [`specs/m11-opentelemetry-observability.md`](specs/m11-opentelemetry-observability.md) | Distributed Traces & Metrics | M8, M14 |
 | [M12 — Modular AWS Terraform Stack](#m12--modular-aws-terraform-stack) | Planned | [`specs/m12-modular-aws-terraform-stack.md`](specs/m12-modular-aws-terraform-stack.md) | Modular AWS Stack | M1 |
-| [M13 — Next.js Ticket Submission & Live Trace View](#m13--nextjs-ticket-submission--live-trace-view) | Planned | [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md) | Ticket Submission & Live Trace/Citation View | M9, M11 |
+| [M13 — Next.js Ticket Submission & Live Trace View](#m13--nextjs-ticket-submission--live-trace-view) | Planned | [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md) | Ticket Submission & Live Trace/Citation View | M7, M9 |
 | [M14 — FastAPI Health & Validation Error Contracts](#m14--fastapi-health--validation-error-contracts) | Planned | [`specs/m14-fastapi-health-and-errors.md`](specs/m14-fastapi-health-and-errors.md) | Health & Validation Error Contracts | M9 |
 | [M15 — Reproducible Query Benchmarks](#m15--reproducible-query-benchmarks) | Planned | [`specs/m15-query-benchmarks.md`](specs/m15-query-benchmarks.md) | Reproducible `EXPLAIN (ANALYZE, BUFFERS)` Benchmarks | M4, M6 |
 | [M16 — Terraform Tests, Policy Checks & Spin-Up/Tear-Down](#m16--terraform-tests-policy-checks--spin-uptear-down) | Planned | [`specs/m16-terraform-tests-and-lifecycle.md`](specs/m16-terraform-tests-and-lifecycle.md) | `terraform test` / Policy Checks & Spin-Up/Tear-Down Workflow | M12 |
@@ -25,15 +25,21 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 
 ## Parallel Execution Waves
 
-Same-wave milestones have no DAG edge between them and disjoint owned paths (declared in each spec's Technical Constraints). Prioritised by fan-out from M1 (embeddings, queue, Terraform), then the critical path M3→M5→M6→M7→M8→M10→M17, with remaining work scheduled by technical risk (queue concurrency, Bedrock tool loop, eval gate).
+Same-wave milestones have no DAG edge between them and **must not edit the same source file**. Prioritised by fan-out from M1 (embeddings, queue, Terraform), then the critical path M3→M5→M6→M7→M8→M10→M17, with remaining work scheduled by technical risk (queue concurrency, Bedrock tool loop, eval gate).
+
+### Parallel-wave isolation
+
+- Do not edit `tests/conftest.py` from a parallel-wave PR. Each milestone adds `tests/fixtures_mN.py` or fixtures local to its own test module.
+- `pyproject.toml` and `.env.example` changes are append-only single-key / single-line additions. Never reformat unrelated keys. If two same-wave PRs both append, land in **ascending milestone number** (`M3` before `M4`).
+- Owned paths and any allowed edits to a predecessor file (`worker.py`, `api/app.py`, `api/tickets.py`) are listed in that spec's Technical Constraints. Sequential waves may edit a predecessor file; same-wave PRs may not.
 
 - **Wave 0:** M1, M2 (complete).
 - **Wave 1:** M3, M4, M12.
 - **Wave 2:** M5 (after M3), M9 (after M4).
 - **Wave 3:** M6 (after M3+M5).
 - **Wave 4:** M7, M15 (after M4+M6).
-- **Wave 5:** M8 (after M7), M11 (after M7+M9), M14 (after M9).
-- **Wave 6:** M10 (after M7+M8), M13 (after M9+M11), M16 (after M12).
+- **Wave 5:** M8 (after M7), M13 (after M7+M9), M14 (after M9).
+- **Wave 6:** M10 (after M7+M8), M11 (after M8+M14), M16 (after M12).
 - **Wave 7:** M17 (after M10), M18 (after M10+M13).
 
 ## M1 — Project Scaffold & Postgres Schema
@@ -51,79 +57,79 @@ Same-wave milestones have no DAG edge between them and disjoint owned paths (dec
 
 ## M3 — Embedding Providers
 
-*Planned. Spec: [`specs/m3-embedding-providers.md`](specs/m3-embedding-providers.md). Depends on: M1. Owns: `src/issue_triage/embeddings.py`, `tests/test_embeddings.py`.*
+*Planned. Spec: [`specs/m3-embedding-providers.md`](specs/m3-embedding-providers.md). Depends on: M1. Owns: `src/issue_triage/embeddings.py`, `tests/test_embeddings.py`, `tests/fixtures_m3.py`.*
 
 1. **Embedding Providers** — AWS Bedrock Titan v2 adapter plus an offline deterministic provider for tests.
 
 ## M4 — Ticket Queue (`SKIP LOCKED`)
 
-*Planned. Spec: [`specs/m4-ticket-queue.md`](specs/m4-ticket-queue.md). Depends on: M1. Owns: `src/issue_triage/queue.py`, `tests/test_queue.py`.*
+*Planned. Spec: [`specs/m4-ticket-queue.md`](specs/m4-ticket-queue.md). Depends on: M1. Owns: `src/issue_triage/queue.py`, `tests/test_queue.py`, `tests/fixtures_m4.py`.*
 
-1. **`SELECT ... FOR UPDATE SKIP LOCKED` Ticket Queue** — Idempotent ticket submit, concurrent claim, retries, and dead-lettering.
+1. **`SELECT ... FOR UPDATE SKIP LOCKED` Ticket Queue** — Idempotent ticket submit, concurrent claim, retries, dead-lettering, and stale `in_progress` lease reclaim.
 
 ## M5 — Idempotent Corpus Upsert
 
-*Planned. Spec: [`specs/m5-idempotent-corpus-upsert.md`](specs/m5-idempotent-corpus-upsert.md). Depends on: M2, M3. Owns: `src/issue_triage/ingest.py`, `tests/test_ingest.py`.*
+*Planned. Spec: [`specs/m5-idempotent-corpus-upsert.md`](specs/m5-idempotent-corpus-upsert.md). Depends on: M2, M3. Owns: `src/issue_triage/ingest.py`, `tests/test_ingest.py`, `tests/fixtures_m5.py`.*
 
 1. **Idempotent Persistence** — Upsert issues and document chunks without duplicating rows; drop leftover chunks when a source document shrinks.
 
 ## M6 — Hybrid Search
 
-*Planned. Spec: [`specs/m6-hybrid-search.md`](specs/m6-hybrid-search.md). Depends on: M3, M5. Owns: `src/issue_triage/search.py`, `tests/test_search.py`.*
+*Planned. Spec: [`specs/m6-hybrid-search.md`](specs/m6-hybrid-search.md). Depends on: M3, M5. Owns: `src/issue_triage/search.py`, `tests/test_search.py`, `tests/fixtures_m6.py`. Direct M3 dependency: `hybrid_search` takes `query_embedding` from M3 `EmbeddingProvider`.*
 
 1. **`pgvector` HNSW + `tsvector` RRF Search & `JSONB` Filtering** — Fuse cosine nearest-neighbour and full-text candidate lists with Reciprocal Rank Fusion; optional `JSONB` metadata filters.
 
 ## M7 — Structured Tool-Calling Bedrock Triage Worker
 
-*Planned. Spec: [`specs/m7-bedrock-triage-worker.md`](specs/m7-bedrock-triage-worker.md). Depends on: M4, M6. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `alembic/versions/` (triage_results migration), `tests/test_worker.py`.*
+*Planned. Spec: [`specs/m7-bedrock-triage-worker.md`](specs/m7-bedrock-triage-worker.md). Depends on: M4, M6. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `src/issue_triage/pricing.py`, Alembic `triage_results` revision, `tests/test_worker.py`, `tests/fixtures_m7.py`. Edits: `src/issue_triage/api/tickets.py` (join `triage_results` into `GET /tickets/{id}`).*
 
-1. **Structured Tool-Calling Triage Worker** — AWS Bedrock Converse API worker that classifies tickets with tools (search, queue).
+1. **Structured Tool-Calling Triage Worker** — AWS Bedrock Converse API worker that classifies tickets with tools (`search_docs`, `search_similar_issues`).
 
 ## M8 — Input/Output Guardrails & Escalation
 
-*Planned. Spec: [`specs/m8-triage-guardrails-and-escalation.md`](specs/m8-triage-guardrails-and-escalation.md). Depends on: M7. Owns: `src/issue_triage/guardrails.py`, `tests/test_guardrails.py`.*
+*Planned. Spec: [`specs/m8-triage-guardrails-and-escalation.md`](specs/m8-triage-guardrails-and-escalation.md). Depends on: M7. Owns: `src/issue_triage/guardrails.py`, `tests/test_guardrails.py`, `tests/fixtures_m8.py`. Edits: `src/issue_triage/worker.py`, `src/issue_triage/triage.py` (pre-LLM hook).*
 
 1. **Input/Output Guardrails & Escalation** — Reject or escalate unsafe or untrusted model output instead of writing it as a triage result.
 
 ## M9 — FastAPI Ticket Submission & Lookup API
 
-*Planned. Spec: [`specs/m9-fastapi-ticket-api.md`](specs/m9-fastapi-ticket-api.md). Depends on: M4. Owns: `src/issue_triage/api/app.py`, `src/issue_triage/api/tickets.py`, `tests/test_tickets_api.py`.*
+*Planned. Spec: [`specs/m9-fastapi-ticket-api.md`](specs/m9-fastapi-ticket-api.md). Depends on: M4. Owns: `src/issue_triage/api/app.py`, `src/issue_triage/api/tickets.py`, `src/issue_triage/api/__init__.py`, `tests/test_tickets_api.py`, `tests/fixtures_m9.py`.*
 
 1. **Ticket Submission & Lookup API** — `POST /tickets` and `GET /tickets/{id}`.
 
 ## M10 — Golden Eval Dataset & Scorers
 
-*Planned. Spec: [`specs/m10-golden-eval-dataset-and-scorers.md`](specs/m10-golden-eval-dataset-and-scorers.md). Depends on: M7, M8. Owns: `evals/`, `src/issue_triage/eval.py`, `tests/test_eval.py`.*
+*Planned. Spec: [`specs/m10-golden-eval-dataset-and-scorers.md`](specs/m10-golden-eval-dataset-and-scorers.md). Depends on: M7, M8. Owns: `evals/` (golden dataset + fixtures, not `thresholds.json`), `src/issue_triage/eval.py`, `tests/test_eval.py`, `tests/fixtures_m10.py`.*
 
 1. **Golden Dataset & Scorers** — Fixed 30–50 case fixtures and scoring functions for triage quality.
 
 ## M11 — OpenTelemetry Distributed Traces & Metrics
 
-*Planned. Spec: [`specs/m11-opentelemetry-observability.md`](specs/m11-opentelemetry-observability.md). Depends on: M7, M9. Owns: `src/issue_triage/telemetry.py`, `tests/test_telemetry.py`, Compose `observability` profile.*
+*Planned. Spec: [`specs/m11-opentelemetry-observability.md`](specs/m11-opentelemetry-observability.md). Depends on: M8, M14. Owns: `src/issue_triage/telemetry.py`, `tests/test_telemetry.py`, `tests/fixtures_m11.py`, Compose `observability` profile. Edits: `src/issue_triage/worker.py`, `src/issue_triage/search.py`, `src/issue_triage/api/app.py` (instrumentation only, after M8/M14 hooks).*
 
 1. **Distributed Traces & Metrics** — Spans and metrics across FastAPI, Postgres, and LLM/tool calls.
 
 ## M12 — Modular AWS Terraform Stack
 
-*Planned. Spec: [`specs/m12-modular-aws-terraform-stack.md`](specs/m12-modular-aws-terraform-stack.md). Depends on: M1. Owns: `infra/modules/`, `infra/*.tf` (not `infra/tests/`).*
+*Planned. Spec: [`specs/m12-modular-aws-terraform-stack.md`](specs/m12-modular-aws-terraform-stack.md). Depends on: M1. Owns: `infra/modules/{network,database,compute,observability}/`, `infra/*.tf` (not `infra/tests/`). No SQS, no S3.*
 
-1. **Modular AWS Stack** — VPC, RDS, SQS, ECS/Lambda, and Bedrock IAM, composed as separate modules.
+1. **Modular AWS Stack** — VPC, encrypted private RDS PostgreSQL 16, ECS Fargate API + worker, least-privilege Bedrock IAM, Secrets Manager, CloudWatch / OTLP. Job queue remains Postgres `SKIP LOCKED` (M4), not SQS.
 
 ## M13 — Next.js Ticket Submission & Live Trace View
 
-*Planned. Spec: [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md). Depends on: M9, M11. Owns: `web/app/` (ticket routes), `web/e2e/tickets.spec.ts`.*
+*Planned. Spec: [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md). Depends on: M7, M9. Owns: `web/app/` (ticket/home routes, not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`.*
 
-1. **Ticket Submission & Live Trace/Citation View** — Submit a ticket and watch traces plus retrieved citations.
+1. **Ticket Submission & Live Trace/Citation View** — Submit a ticket and watch traces plus retrieved citations from `GET /tickets/{id}` (`triage_result.trace` / `citations` stored by M7).
 
 ## M14 — FastAPI Health & Validation Error Contracts
 
-*Planned. Spec: [`specs/m14-fastapi-health-and-errors.md`](specs/m14-fastapi-health-and-errors.md). Depends on: M9. Owns: `src/issue_triage/api/health.py`, `src/issue_triage/api/errors.py`, `tests/test_health_api.py`.*
+*Planned. Spec: [`specs/m14-fastapi-health-and-errors.md`](specs/m14-fastapi-health-and-errors.md). Depends on: M9. Owns: `src/issue_triage/api/health.py`, `src/issue_triage/api/errors.py`, `tests/test_health_api.py`, `tests/fixtures_m14.py`. Edits: `src/issue_triage/api/app.py` (mount health router and 422 handler).*
 
 1. **Health & Validation Error Contracts** — Liveness/readiness plus stable validation error payloads.
 
 ## M15 — Reproducible Query Benchmarks
 
-*Planned. Spec: [`specs/m15-query-benchmarks.md`](specs/m15-query-benchmarks.md). Depends on: M4, M6. Owns: `src/issue_triage/benchmark.py`, `benchmarks/`, `tests/test_benchmark.py`.*
+*Planned. Spec: [`specs/m15-query-benchmarks.md`](specs/m15-query-benchmarks.md). Depends on: M4, M6. Owns: `src/issue_triage/benchmark.py`, `benchmarks/`, `tests/test_benchmark.py`, `tests/fixtures_m15.py`.*
 
 1. **Reproducible `EXPLAIN (ANALYZE, BUFFERS)` Benchmarks** — Seeded hybrid-search and claim-query plans written to a checked-in report.
 
@@ -131,16 +137,16 @@ Same-wave milestones have no DAG edge between them and disjoint owned paths (dec
 
 *Planned. Spec: [`specs/m16-terraform-tests-and-lifecycle.md`](specs/m16-terraform-tests-and-lifecycle.md). Depends on: M12. Owns: `infra/tests/`, `scripts/tf-up.sh`, `scripts/tf-down.sh`, `infra/README.md`, `.github/workflows/terraform.yml`.*
 
-1. **`terraform test` / Policy Checks & Spin-Up/Tear-Down Workflow** — Automated plan tests, policy gates, and an on-demand apply/destroy path.
+1. **`terraform test` / Policy Checks & Spin-Up/Tear-Down Workflow** — Full mocked plan/policy checks and an on-demand apply/destroy path (M12 already has fmt/validate/basic tests).
 
 ## M17 — GitHub Actions Eval Regression Gate
 
-*Planned. Spec: [`specs/m17-eval-ci-regression-gate.md`](specs/m17-eval-ci-regression-gate.md). Depends on: M10. Owns: `.github/workflows/ci.yml`, `evals/thresholds.json`.*
+*Planned. Spec: [`specs/m17-eval-ci-regression-gate.md`](specs/m17-eval-ci-regression-gate.md). Depends on: M10. Owns: `src/issue_triage/eval_gate.py`, `.github/workflows/ci.yml`, `evals/thresholds.json`.*
 
 1. **GitHub Actions Regression Gate** — CI that fails the PR when golden eval scores regress.
 
 ## M18 — Next.js Eval Metrics View
 
-*Planned. Spec: [`specs/m18-nextjs-eval-metrics-ui.md`](specs/m18-nextjs-eval-metrics-ui.md). Depends on: M10, M13. Owns: `web/app/evals/`, `web/e2e/evals.spec.ts`.*
+*Planned. Spec: [`specs/m18-nextjs-eval-metrics-ui.md`](specs/m18-nextjs-eval-metrics-ui.md). Depends on: M10, M13. Owns: `web/app/evals/`, `web/public/evals/latest.json`, `web/e2e/evals.spec.ts`.*
 
-1. **Eval Metrics View** — Render golden-eval scores (functional Playwright suite and visual sign-off).
+1. **Eval Metrics View** — Render golden-eval scores from a static bundled JSON report (functional Playwright suite and visual sign-off).

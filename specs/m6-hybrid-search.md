@@ -1,12 +1,13 @@
 ## Technical Constraints
-- Depends on: M3, M5. Owns: `src/issue_triage/search.py`, `tests/test_search.py`.
+- Depends on: M3, M5. Owns: `src/issue_triage/search.py`, `tests/test_search.py`, `tests/fixtures_m6.py`. M3 is a **direct** dependency (not only via M5): `hybrid_search` takes `query_embedding` produced by M3 `EmbeddingProvider.embed`.
+- Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m6.py` or fixtures local to `tests/test_search.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
 - Python 3.12 package `issue-triage` exposes `hybrid_search(conn, *, table, query_text, query_embedding, metadata_filter=None, limit=10, candidate_k=50, rrf_k=60) -> list[SearchHit]` over M1 `historical_issues` and `documents` (`vector(1024)` HNSW cosine + generated `tsvector` GIN). Tests seed rows via M5 `ingest_corpus` or equivalent SQL using M3 `DeterministicEmbeddingProvider`.
 - Reciprocal Rank Fusion uses `rrf_score = 1/(rrf_k + rank_vec) + 1/(rrf_k + rank_text)` for rows present in both candidate lists; a missing list contributes `0`. Default `rrf_k` is `60`. Vector order is `embedding <=> query_embedding` (rank `1` = nearest). Text order is `tsv @@ plainto_tsquery('english', query_text)` sorted by `ts_rank_cd` descending (rank `1` = highest). Optional `metadata_filter` is applied as JSONB containment `metadata @> :filter` on both lists.
 - Tests run 100% offline against real PostgreSQL 16 (`pgvector/pgvector:pg16`). Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
 ## Feature: Hybrid Search & Metadata Filtering
 
-**Scenario: RRF score matches the closed-form fusion on both tables**
+**Scenario Outline: RRF score matches the closed-form fusion on both tables**
 - Given a migrated database with at least three `historical_issues` rows and three `documents` rows whose titles/bodies make one row clearly nearest in vector space and also the top lexical hit for the query
 - When `hybrid_search` is called on `<table>` with `rrf_k=60` and a query that places that row at vector rank `V` and text rank `T`
 - Then that hit's `rrf_score` equals `1/(60 + V) + 1/(60 + T)` within `1e-9`
@@ -61,7 +62,7 @@
 - Then that row is present with `text_rank is None` and `vector_rank` set
 - And `rrf_score` equals `1/(rrf_k + vector_rank)` within `1e-9`
 
-**Scenario: Empty or stopword-only query_text falls back to vector candidates without a SQL error**
+**Scenario Outline: Empty or stopword-only query_text falls back to vector candidates without a SQL error**
 - Given a non-empty table and a valid `query_embedding`
 - When `hybrid_search` is called with `<query_text>`
 - Then no database error is raised (`plainto_tsquery` producing an empty `tsquery` must not 500)

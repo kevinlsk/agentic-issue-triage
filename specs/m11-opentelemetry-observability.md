@@ -1,6 +1,8 @@
 ## Technical Constraints
-- Depends on: M7, M9. Owns: `src/issue_triage/telemetry.py`, `tests/test_telemetry.py`, the Compose `observability` profile (OTLP collector + Jaeger services). Parallel with M8 and M14. May add `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` to `.env.example` (no secret values) and OpenTelemetry Python extras.
-- Python 3.12 package `issue-triage` instruments FastAPI (M9), psycopg/SQLAlchemy queries, `claim_jobs` / worker process (M7), `hybrid_search` (M6), and each `TriageLLMProvider` / tool call with OpenTelemetry traces and metrics. Tests install an in-memory `SpanExporter` and `MetricReader` (zero external collector, zero Jaeger, zero OTLP network). Production export is OTLP.
+- Depends on: M8, M14. Owns: `src/issue_triage/telemetry.py`, `tests/test_telemetry.py`, `tests/fixtures_m11.py`, the Compose `observability` profile (OTLP collector + Jaeger services). Edits: `src/issue_triage/worker.py` (span wrappers around the M8-hooked loop), `src/issue_triage/search.py` (`hybrid_search` spans), `src/issue_triage/api/app.py` (FastAPI instrumentation after M14 mounts health/errors). May append `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` to `.env.example` (no secret values) and OpenTelemetry Python extras.
+- Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m11.py` or fixtures local to `tests/test_telemetry.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number. Wave 6 is after M8 and M14 so these predecessor-file edits are sequential, not concurrent.
+- Python 3.12 package `issue-triage` instruments FastAPI (M9/M14), psycopg/SQLAlchemy queries, `claim_jobs` / worker process (M7/M8), `hybrid_search` (M6), and each `TriageLLMProvider` / tool call with OpenTelemetry traces and metrics. Tests install an in-memory `SpanExporter` and `MetricReader` (zero external collector, zero Jaeger, zero OTLP network). Production export is OTLP.
+- Cost on LLM spans uses the same M7 `pricing.py` table as stored `usage.estimated_cost_usd`. M13 does **not** read these spans; it reads `triage_results.trace` / `usage` stored by M7.
 - Docker Compose adds an `observability` profile running a local OTLP collector and Jaeger so a developer can attach without changing application code. Tests never require that profile.
 - Span names/attributes below are the verifier contract. Scenario names map 1:1 to pytest cases against real PostgreSQL 16 plus the in-memory exporter. Zero comments and zero docstrings in code.
 
@@ -42,7 +44,7 @@
 **Scenario: LLM spans record model id, tokens, estimated cost, and retrieval hit count**
 - Given a fake provider reporting `model_id="fake-triage"`, `input_tokens=100`, `output_tokens=40`, and two retrieval hits in the loop
 - When the job completes
-- Then the leaf or rolled-up LLM span attributes include `llm.model`, `llm.input_tokens=100`, `llm.output_tokens=40`, `llm.estimated_cost_usd` (product of a checked-in unit-price table and those tokens, within `1e-9`), and `retrieval.hit_count=2`
+- Then the leaf or rolled-up LLM span attributes include `llm.model`, `llm.input_tokens=100`, `llm.output_tokens=40`, `llm.estimated_cost_usd` (same `pricing.py` product as M7 stored usage, within `1e-9`), and `retrieval.hit_count=2`
 
 **Scenario: Error spans record exception status and attributes**
 - Given a fake provider that raises `TimeoutError` (or a named transient LLM error)

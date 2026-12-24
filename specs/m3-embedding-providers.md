@@ -1,5 +1,6 @@
 ## Technical Constraints
-- Depends on: M1. Owns: `src/issue_triage/embeddings.py`, `tests/test_embeddings.py`. Parallel with M4 and M12 (disjoint paths). May add `AWS_REGION` and `BEDROCK_EMBEDDING_MODEL` lines to `.env.example` (no secret values) and a `boto3` dependency; do not reformat unrelated keys.
+- Depends on: M1. Owns: `src/issue_triage/embeddings.py`, `tests/test_embeddings.py`, `tests/fixtures_m3.py`. Parallel with M4 and M12 (disjoint paths). May append `AWS_REGION` and `BEDROCK_EMBEDDING_MODEL` lines to `.env.example` (no secret values) and a `boto3` dependency; do not reformat unrelated keys. If another same-wave PR also appends to `pyproject.toml` / `.env.example`, land in ascending milestone number.
+- Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m3.py` or fixtures local to `tests/test_embeddings.py`.
 - Python 3.12 package `issue-triage` adds an `EmbeddingProvider` protocol (`dimensions: int`, `embed(texts: Sequence[str]) -> list[list[float]]`), a `DeterministicEmbeddingProvider` (default `dimensions=1024`) used by every offline test, and a `BedrockEmbeddingProvider` that talks to AWS Bedrock Runtime `invoke_model` through a constructor-injected client (tests never construct a real boto3 session).
 - Titan Text Embeddings V2 model id is `amazon.titan-embed-text-v2:0` unless overridden. Runtime Bedrock calls are out of scope for the pytest suite.
 - Tests run 100% offline (no PostgreSQL required). Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.

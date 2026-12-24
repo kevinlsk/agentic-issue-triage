@@ -1,7 +1,35 @@
 ## Technical Constraints
-- Depends on: M4, M6. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, the Alembic revision that creates `triage_results`, `tests/test_worker.py`. Parallel with M15. May add `BEDROCK_TRIAGE_MODEL` to `.env.example` (no secret values).
-- Python 3.12 package `issue-triage` adds a worker (`python -m issue_triage worker`) that `claim_jobs` (M4), runs a structured tool-calling loop through `TriageLLMProvider` (Bedrock Converse API behind the protocol; `FakeTriageLLMProvider` is the only provider tests construct), and persists a schema-validated `TriageResult` then `complete_job`. Alembic adds `triage_results` (unique `ticket_id` FK → `tickets` ON DELETE CASCADE) holding category, priority, confidence, citations, drafted_reply, escalated, trace, token metadata.
-- Tools exposed to the model are exactly `search_docs` and `search_similar_issues` (M6 `hybrid_search`). Max tool-call rounds per job is `8`. Output schema: `category` in the M1 eight-class taxonomy, `priority` in `critical|high|medium|low`, `confidence` in `[0.0, 1.0]`, `citations` as ids that must exist in this loop's tool results, `drafted_reply` string, `escalated` bool (M8 may later force this true).
+- Depends on: M4, M6. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `src/issue_triage/pricing.py`, the Alembic revision that creates `triage_results`, `tests/test_worker.py`, `tests/fixtures_m7.py`. Edits: `src/issue_triage/api/tickets.py` (join `triage_results` into `GET /tickets/{id}` after M9 ships the null stub). Parallel with M15. May append `BEDROCK_TRIAGE_MODEL` to `.env.example` (no secret values).
+- Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m7.py` or fixtures local to `tests/test_worker.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
+- Python 3.12 package `issue-triage` adds a worker (`python -m issue_triage worker`) that `claim_jobs` (M4), runs a structured tool-calling loop through `TriageLLMProvider` (Bedrock Converse API behind the protocol; `FakeTriageLLMProvider` is the only provider tests construct), and persists a schema-validated `TriageResult` then `complete_job`. Alembic adds `triage_results` (unique `ticket_id` FK → `tickets` ON DELETE CASCADE).
+- Tools exposed to the model are exactly `search_docs` and `search_similar_issues` (M6 `hybrid_search`). Max tool-call rounds per job is `8`. Transient LLM backoff is `min(1.0 * 2 ** retry_count, 60.0)` seconds (`fail_job` backoff argument).
+- **`triage_result` JSON contract** (stored by M7 on `triage_results` and returned by `GET /tickets/{id}` after M7 wires the join; M9 returns `null` and never queries this table):
+
+```json
+{
+  "category": "bug|feature_request|documentation|json_schema|type_checking|performance|serialization|other",
+  "priority": "critical|high|medium|low",
+  "confidence": 0.0,
+  "citations": [
+    {"id": "<uuid>", "source_type": "document|historical_issue", "title": "<str>", "snippet": "<str>"}
+  ],
+  "drafted_reply": "<str>",
+  "escalated": false,
+  "trace": [
+    {"name": "search_docs|search_similar_issues|llm", "arguments": {}, "duration_ms": 0, "error": null}
+  ],
+  "usage": {
+    "model_id": "<str>",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "estimated_cost_usd": 0.0
+  }
+}
+```
+
+- `citations` are **structured objects persisted by M7** when writing `triage_results` (not reconstructed later by M9). Each cited id must appear in this loop's tool results; `source_type` is `"document"` for `search_docs` hits and `"historical_issue"` for `search_similar_issues` hits; `title` and `snippet` are copied from the `SearchHit` (`content` truncated to 240 chars for `snippet`). M13 renders `{title, id}` and reveals `snippet` on click with no extra route.
+- `usage` is computed and stored by M7 from the provider usage object plus `src/issue_triage/pricing.py`: a checked-in unit-price table mapping `model_id` → `{input_usd_per_1k, output_usd_per_1k}` (unknown model id uses the `default` row). `estimated_cost_usd = input_tokens/1000 * input_usd_per_1k + output_tokens/1000 * output_usd_per_1k`. M13 and M10 read this stored object; they do not depend on M11 OTel spans for cost.
+- M7 adds the `triage_results` migration/table and changes `GET /tickets/{id}` in `api/tickets.py` so that when a row exists it is serialized as `triage_result` using the contract above; when no row exists the key remains JSON `null`. Persist uses `INSERT ... ON CONFLICT (ticket_id) DO UPDATE` so a retried job is idempotent.
 - Tests run 100% offline against real PostgreSQL 16 with `DeterministicEmbeddingProvider` and `FakeTriageLLMProvider` (scripted Converse-shaped tool-use then JSON). Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
 ## Feature: Structured Tool-Calling Triage Worker
@@ -10,36 +38,59 @@
 - Given a pending ticket `"json schema extra fields"` and a `FakeTriageLLMProvider` scripted to call `search_docs` then `search_similar_issues` then return valid JSON (category `json_schema`, priority `high`, confidence `0.9`, citation ids from the tool results, a drafted reply)
 - When the worker claims and processes that job
 - Then `triage_jobs.status` is `completed` and `last_error` is `NULL`
-- And `triage_results` for that `ticket_id` stores the validated category, priority, confidence, citations, drafted_reply, `escalated=false`
+- And `triage_results` for that `ticket_id` stores the validated category, priority, confidence, drafted_reply, `escalated=false`
+- And stored `citations` are objects `{id, source_type, title, snippet}` whose ids came from the tool results (`source_type` `"document"` or `"historical_issue"`)
 - And stored `trace` lists both tool calls in order with names, arguments, and timings
-- And stored token metadata includes `model_id`, `input_tokens`, `output_tokens`
+- And stored `usage` includes `model_id`, `input_tokens`, `output_tokens`, and `estimated_cost_usd` from `pricing.py`
 
 **Scenario: Tools are invoked with the model's arguments and results are fed back**
 - Given a fake provider whose first response is a tool-use of `search_docs` with `{"query_text": "BaseModel extra"}`
 - When the worker processes the job
 - Then `hybrid_search` is actually executed on `documents` with that query (deterministic embeddings)
-- And the next provider call's conversation includes the tool result payload (hit ids and titles)
+- And the next provider call's conversation includes the tool result payload (hit ids, titles, snippets)
 - And `search_similar_issues` likewise searches `historical_issues`
 
-**Scenario: The tool-call loop stops at the cap**
+**Scenario: An unknown tool name returns a structured tool error and does not crash**
+- Given a fake provider whose first response requests tool `"not_a_tool"`
+- When the worker processes the job
+- Then the worker does not raise
+- And the next provider call includes a tool-result error object `{ "error": { "code": "unknown_tool", "message": str } }`
+- And the job is not `dead_letter` solely because of that unknown name (the loop continues or falls through to a schema-valid persist)
+
+**Scenario: Invalid tool arguments return a structured tool error and do not crash**
+- Given a fake provider that calls `search_docs` with `{"query_text": 123}` or missing `query_text`
+- When the worker processes the job
+- Then `hybrid_search` is not invoked with invalid types
+- And the next provider call includes `{ "error": { "code": "invalid_tool_arguments", "message": str, "field": "query_text" } }`
+- And the worker process does not crash
+
+**Scenario: The tool-call loop stops at the cap with explicit fallback values**
 - Given a fake provider that requests a tool on every turn
 - When the worker processes a job with max rounds `8`
 - Then the provider is not asked for a 9th tool round
-- And a schema-valid `triage_results` row is stored with `escalated=true`
+- And a schema-valid `triage_results` row is stored with `category="other"`, `priority="low"`, `confidence=0.0`, `escalated=true`, `citations=[]`
 - And the job is `completed` (not left `in_progress`, not `dead_letter`)
 - And no hang occurs and no invalid JSON is stored
 
-**Scenario: Transient LLM failure triggers fail_job with backoff**
-- Given a fake provider that raises a timeout / 429-shaped transient error on the first Converse call
+**Scenario: Transient LLM failure triggers fail_job with exponential backoff**
+- Given a fake provider that raises a timeout / 429-shaped transient error on the first Converse call and a job with `retry_count=0`
 - When the worker processes the claimed job
-- Then `fail_job` is invoked: `status='failed'`, `retry_count` incremented, `last_error` set, `available_at` in the future
+- Then `fail_job` is invoked: `status='failed'`, `retry_count` incremented, `last_error` set
+- And `available_at` is approximately `now() + min(1.0 * 2 ** 0, 60.0)` seconds (1s); a job with `retry_count=5` before fail uses `min(1.0 * 2 ** 5, 60.0)` = `32`; `retry_count=10` is capped at `60`
 - And no `triage_results` row is written
 
 **Scenario: Transient tool failure triggers fail_job with backoff**
 - Given a fake provider that requests `search_docs` and the search layer raises a transient database error
 - When the worker processes the job
-- Then the job is `failed` with `last_error` set and a future `available_at`
+- Then the job is `failed` with `last_error` set and a future `available_at` using the same backoff formula
 - And no `triage_results` row is written
+
+**Scenario: Invalid JSON on the first try followed by valid JSON on retry persists the valid result**
+- Given a fake provider whose first final message is not valid JSON and whose second final message is valid schema JSON (`category="bug"`, `escalated=false`, citations from tool results)
+- When the worker processes the job
+- Then the provider is invoked one extra time after the first parse failure
+- And the persisted row is the valid payload (`category="bug"`, `escalated=false`)
+- And the job is `completed`
 
 **Scenario: Invalid JSON is retried once then escalated without persisting corrupted output**
 - Given a fake provider whose first final message is not valid JSON and whose second final message is also not valid JSON
@@ -62,16 +113,30 @@
 - Then exactly one writes `triage_results` and `complete_job`
 - And the other observes an empty claim
 
+**Scenario: A retried job upserts triage_results on ticket_id**
+- Given a `triage_results` row already exists for `ticket_id=T` from a previous attempt
+- When the worker completes the job again (reclaim after fail, or a second persist)
+- Then `INSERT ... ON CONFLICT (ticket_id) DO UPDATE` leaves exactly one `triage_results` row for `T`
+- And the row contains the latest validated payload
+- And the caller does not observe a unique-violation
+
 **Scenario: An empty search result set still produces a schema-valid result**
 - Given a corpus that matches nothing and a fake provider that returns valid JSON with `citations=[]` and low confidence
 - When the worker processes the job
 - Then `complete_job` runs
 - And `citations` is `[]` (not fabricated ids)
 
-**Scenario: Token and model metadata come from the provider usage object**
-- Given a fake provider that reports `input_tokens=100`, `output_tokens=40`, `model_id="fake-triage"`
+**Scenario: Token and model metadata come from the provider usage object and pricing.py**
+- Given a fake provider that reports `input_tokens=100`, `output_tokens=40`, `model_id="fake-triage"` and a pricing row `{input_usd_per_1k: 0.001, output_usd_per_1k: 0.002}`
 - When the job completes
-- Then those values are stored on `triage_results` and a ticket lookup (SQL or M9 `GET /tickets/{id}`) returns `triage_result` with `usage` containing them plus `category`, `priority`, `confidence`, `citations`, `drafted_reply`, `escalated`, and `trace`
+- Then stored `usage` is `{ "model_id": "fake-triage", "input_tokens": 100, "output_tokens": 40, "estimated_cost_usd": 0.00018 }` within `1e-9`
+- And `GET /tickets/{id}` (after M7 wires the join) returns `triage_result` with that `usage` plus `category`, `priority`, `confidence`, structured `citations`, `drafted_reply`, `escalated`, and `trace`
+
+**Scenario: GET /tickets/{id} joins triage_results when present and stays null otherwise**
+- Given M9's handler already returns `triage_result: null` without querying the table
+- When M7's migration is applied and a result is persisted for ticket `T`
+- Then `GET /tickets/{T}` returns `triage_result` matching the contract above
+- And `GET /tickets/{U}` for a ticket with no row still returns `"triage_result": null`
 
 **Scenario: Worker idle on an empty queue is a clean no-op**
 - Given no claimable jobs

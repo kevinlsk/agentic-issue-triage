@@ -1,22 +1,26 @@
 ## Technical Constraints
-- Depends on: M1. Owns: `src/issue_triage/queue.py`, `tests/test_queue.py`. Parallel with M3 and M12 (disjoint paths).
-- Python 3.12 package `issue-triage` exposes `submit_ticket`, `claim_jobs`, `complete_job`, and `fail_job` over M1 `tickets` and `triage_jobs` (`SELECT ... FOR UPDATE SKIP LOCKED` on partial index `triage_jobs_claim_idx`, unique `idempotency_key` and `ticket_id`). Default `max_retries` is `3`.
-- Claim SQL (one transaction) selects `status IN ('pending', 'failed') AND available_at <= now() AND retry_count < max_retries`, `ORDER BY available_at ASC, created_at ASC`, `LIMIT batch_size`, `FOR UPDATE SKIP LOCKED`, then sets `status='in_progress'`, `claimed_at=now()`, `claimed_by=worker_id`.
+- Depends on: M1. Owns: `src/issue_triage/queue.py`, `tests/test_queue.py`, `tests/fixtures_m4.py`. Parallel with M3 and M12 (disjoint paths).
+- Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m4.py` or fixtures local to `tests/test_queue.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
+- Python 3.12 package `issue-triage` exposes `submit_ticket`, `claim_jobs`, `complete_job`, and `fail_job` over M1 `tickets` and `triage_jobs` (`SELECT ... FOR UPDATE SKIP LOCKED` on partial index `triage_jobs_claim_idx`, unique `idempotency_key` and `ticket_id`). Default `max_retries` is `3`. Default `claim_timeout_seconds` is `300` (uses M1 `triage_jobs.claimed_at`; there is no `started_at` column).
+- `submit_ticket(conn, *, idempotency_key: str, title: str, body: str, metadata: dict[str, Any] | None = None) -> SubmitResult`. `metadata=None` is stored as `{}`. `SubmitResult` has `ticket`, `job`, and `outcome` where `outcome` is exactly one of `"created"` (new insert), `"replayed"` (idempotent match: same key and same `title`/`body`/`metadata`), or `"conflict"` (same key, different payload). Callers never see a raw unique-violation. M9 maps `created` → `202`, `replayed` → `200`, `conflict` → `409`.
+- Claim SQL (one transaction) selects rows that are either (`status IN ('pending', 'failed') AND available_at <= now() AND retry_count < max_retries`) **or** (`status = 'in_progress' AND claimed_at IS NOT NULL AND claimed_at <= now() - make_interval(secs => claim_timeout_seconds)`), `ORDER BY available_at ASC, created_at ASC`, `LIMIT batch_size`, `FOR UPDATE SKIP LOCKED`, then sets `status='in_progress'`, `claimed_at=now()`, `claimed_by=worker_id`. Fresh `in_progress` rows (`claimed_at` within the timeout) are not selected.
 - Tests run 100% offline against real PostgreSQL 16 (`pgvector/pgvector:pg16`), including a multi-connection claim test and a duplicate-key race. Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
 ## Feature: SELECT ... FOR UPDATE SKIP LOCKED Ticket Queue
 
 **Scenario: Sequential duplicate idempotency_key returns the same ticket and a single job**
 - Given a migrated database
-- When `submit_ticket` is called twice with the same `idempotency_key`, `title`, and `body`
+- When `submit_ticket` is called twice with the same `idempotency_key`, `title`, `body`, and `metadata`
 - Then both calls return the same ticket `id`
+- And the first call's `outcome` is `"created"` and the second call's `outcome` is `"replayed"`
 - And `tickets` has one row for that key and `triage_jobs` has one row for that `ticket_id`
 - And the job is `pending` with `retry_count=0`, `max_retries=3`, and `available_at <= now()`
 
 **Scenario: Concurrent duplicate idempotency_key race returns one ticket and one job**
-- Given two connections calling `submit_ticket` at the same time with the same `idempotency_key`
+- Given two connections calling `submit_ticket` at the same time with the same `idempotency_key` and the same payload
 - When both calls complete
 - Then both callers receive the same ticket `id`
+- And each `outcome` is `"created"` or `"replayed"` (never `"conflict"`)
 - And exactly one `tickets` row and one `triage_jobs` row exist for that key
 - And neither caller observes a raw unique-violation error
 
@@ -25,6 +29,20 @@
 - When `submit_ticket` is called with keys `"a"` and `"b"`
 - Then two tickets and two jobs exist
 - And each job's `ticket_id` points at the matching ticket
+- And both outcomes are `"created"`
+
+**Scenario: Conflicting payload on an existing idempotency_key is outcome conflict**
+- Given an existing ticket stored under key `"k1"` with title `"A"`, body `"x"`, metadata `{}`
+- When `submit_ticket` is called with the same key and title `"B"` (or a different `body` or `metadata`)
+- Then `outcome` is `"conflict"`
+- And the returned `ticket`/`job` are the existing rows (title remains `"A"`)
+- And no second `tickets` or `triage_jobs` row is inserted
+
+**Scenario: metadata None is stored as an empty object**
+- Given a migrated database
+- When `submit_ticket` is called with `metadata=None`
+- Then the stored `tickets.metadata` is `{}`
+- And a second call with `metadata={}` and the same key/title/body has `outcome="replayed"`
 
 **Scenario: Concurrent multi-connection claim_jobs never duplicates a claim**
 - Given `N` claimable jobs (`N >= 4`) and four connections each calling `claim_jobs` with `batch_size=2` in overlapping transactions
@@ -45,11 +63,20 @@
 - Then the result is `[]`
 - And no row is updated
 
-**Scenario: completed, dead_letter, in_progress, and future-available jobs are skipped**
-- Given one job in each of `completed`, `dead_letter`, `in_progress`, `pending` with `available_at` in the future, and `pending` with `available_at` in the past
+**Scenario: completed, dead_letter, fresh in_progress, and future-available jobs are skipped**
+- Given one job in each of `completed`, `dead_letter`, `in_progress` with `claimed_at` within `claim_timeout_seconds`, `pending` with `available_at` in the future, and `pending` with `available_at` in the past
 - When `claim_jobs` is called with `batch_size=10`
 - Then only the past-`available_at` `pending` job is returned
 - And the other four rows keep their original `status`
+
+**Scenario: A stale in_progress job is reclaimable after claim_timeout_seconds**
+- Given `claim_timeout_seconds=300` and an `in_progress` job whose `claimed_at` is `301` seconds in the past (test sets the column or uses an injected clock)
+- And a second `in_progress` job whose `claimed_at` is `10` seconds in the past
+- When `claim_jobs` is called with `batch_size=10`
+- Then only the stale job is returned
+- And its `claimed_by` is the new `worker_id` and `claimed_at` is advanced to now
+- And `retry_count` is unchanged (reclaim is not `fail_job`)
+- And the fresh `in_progress` job is not returned
 
 **Scenario: A failed job with a future backoff is unclaimable until available_at elapses**
 - Given a claimed job
@@ -114,4 +141,4 @@
 - Given connection 1 has claimed a batch and committed
 - When connection 2 calls `claim_jobs`
 - Then connection 2 is not blocked on the committed rows
-- And it receives remaining claimable jobs, never the ones already `in_progress`
+- And it receives remaining claimable jobs, never the ones already `in_progress` unless those rows are stale past `claim_timeout_seconds`

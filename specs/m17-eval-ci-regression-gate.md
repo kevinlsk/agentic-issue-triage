@@ -1,13 +1,15 @@
 ## Technical Constraints
-- Depends on: M10. Owns: `.github/workflows/ci.yml`, `evals/thresholds.json`. Parallel with M18. Does not own `.github/workflows/terraform.yml` (M16).
-- Threshold evaluator consumes M10 aggregate metrics. GitHub Actions workflow on every pull request and every push to `main`: ruff, mypy, pytest against a `pgvector/pgvector:pg16` service container, then the offline golden eval gate.
+- Depends on: M10. Owns: `src/issue_triage/eval_gate.py` (`evaluate_thresholds`), `.github/workflows/ci.yml`, `evals/thresholds.json`. Parallel with M18. Does not own `.github/workflows/terraform.yml` (M16).
+- Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests live in `tests/test_eval_gate.py` (or `tests/fixtures_m17.py`). Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
+- `evaluate_thresholds(metrics: dict, thresholds: dict) -> GateResult` lives in `src/issue_triage/eval_gate.py`. `GateResult.passed` is the sole pass/fail bit consumed by CI and by the static eval report M18 bundles. M10 reports do not include `passed`.
+- Threshold evaluator consumes M10 aggregate metrics. GitHub Actions workflow on every pull request and every push to `main`: ruff, mypy, pytest against a `pgvector/pgvector:pg16` service container, then the offline golden eval gate (`python -m issue_triage eval` then `evaluate_thresholds`).
 - Scenario names map 1:1 to pytest cases (workflow shape is asserted by reading the YAML plus a dry composition where practical). Zero comments and zero docstrings in code.
 
 ## Feature: GitHub Actions Regression Gate
 
 **Scenario: The threshold evaluator passes when every metric meets its floor or ceiling**
 - Given metrics at or better than checked-in thresholds (floors for `schema_validity`, `routing_accuracy`, `routing_macro_f1`, `citation_existence`, `guardrail_catch_rate`, `groundedness`; ceilings for `p95_latency_ms`, `avg_cost_usd`)
-- When `evaluate_thresholds(metrics, thresholds)` runs
+- When `issue_triage.eval_gate.evaluate_thresholds(metrics, thresholds)` runs
 - Then it returns `passed=true`
 - And the process exit code is `0`
 
@@ -44,7 +46,7 @@
 - Given `.github/workflows/ci.yml`
 - When a pull_request event would run (asserted by workflow YAML)
 - Then jobs or steps run `ruff check .`, `mypy src`, `pytest` against a `pgvector/pgvector:pg16` service container with `DATABASE_URL` pointing at that service, and `python -m issue_triage eval` (or equivalent) using the golden file and fake providers
-- And the eval step is gated so a threshold failure fails the workflow
+- And the eval step is gated so a threshold failure from `evaluate_thresholds` fails the workflow
 - And the workflow also runs on `push` to `main`
 - And no step requires `GITHUB_TOKEN` for corpus fetch or AWS credentials for Bedrock
 
