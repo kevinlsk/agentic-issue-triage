@@ -2,9 +2,9 @@
 
 Python 3.12 service that triages GitHub issues over PostgreSQL 16 (`pgvector` + `tsvector`).
 
-M1 delivers the project scaffold and Alembic schema for `documents`, `historical_issues`, `tickets`, and `triage_jobs`. Later milestones add ingestion, hybrid search, the job worker, FastAPI/Bedrock, and the UI.
+M1 delivers the project scaffold and Alembic schema for `documents`, `historical_issues`, `tickets`, and `triage_jobs`. M2 adds label taxonomy mapping, Markdown chunking, and fixture/GitHub corpus sources. Later milestones add embeddings, hybrid search, the job worker, FastAPI/Bedrock, and the UI.
 
-Behaviour spec: [`specs/m1-scaffold-and-schema.md`](specs/m1-scaffold-and-schema.md)
+Behaviour specs: [`specs/m1-scaffold-and-schema.md`](specs/m1-scaffold-and-schema.md), [`specs/m2-corpus-preparation-and-github-source.md`](specs/m2-corpus-preparation-and-github-source.md)
 
 ## Local stack
 
