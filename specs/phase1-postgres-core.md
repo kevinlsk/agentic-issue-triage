@@ -64,7 +64,7 @@ Indexes:
 | `title` | `text`, not null. |
 | `body` | `text`, not null, default `''`. |
 | `raw_labels` | `jsonb`, not null, default `[]`. |
-| `triage_category` | `text`, not null, check constraint `historical_issues_triage_category_check` restricted to the eight taxonomy values. |
+| `triage_category` | `text`, not null, restricted to the eight taxonomy values. Inserting any other value raises PostgreSQL `CheckViolation`. |
 | `resolution_summary` | `text`, not null, default `''`. |
 | `embedding` | `vector(1024)`, not null. |
 | `tsv` | Stored generated `tsvector` from weighted `title` (A) and `body` (B), same expression shape as `documents`. |
@@ -92,7 +92,7 @@ Indexes: `historical_issues_embedding_hnsw`, `historical_issues_tsv_gin`, `histo
 | --- | --- |
 | `id` | UUID primary key, default `gen_random_uuid()`. |
 | `ticket_id` | UUID, not null, references `tickets(id)` on delete cascade. Unique as `triage_jobs_ticket_id_key` (one job per ticket). |
-| `status` | `text`, not null, default `pending`, check `triage_jobs_status_check` for the five lifecycle values. |
+| `status` | `text`, not null, default `pending`, restricted to the five lifecycle values. Inserting or updating any other value raises PostgreSQL `CheckViolation`. |
 | `retry_count` | `integer`, not null, default `0`. |
 | `max_retries` | `integer`, not null, default `3`. |
 | `available_at` | `timestamptz`, not null, default `now()`. |
@@ -103,13 +103,18 @@ Indexes: `historical_issues_embedding_hnsw`, `historical_issues_tsv_gin`, `histo
 
 Partial index `triage_jobs_claim_idx` on `(available_at, created_at)` for rows whose `status` is `pending` or `failed`.
 
+### Check constraints
+
+- Inserting `historical_issues` with `triage_category` outside the eight taxonomy values raises `CheckViolation`.
+- Inserting or updating `triage_jobs.status` outside `pending`, `in_progress`, `completed`, `failed`, `dead_letter` raises `CheckViolation`.
+
 ### Migration behaviour
 
 - `alembic upgrade head` creates the `vector` extension and all four tables, constraints, generated columns, and indexes above.
 - `alembic downgrade base` drops the four tables (jobs before tickets because of the FK) and does not leave those relations in `pg_class`.
 - `alembic upgrade head` after a downgrade recreates the same objects.
-- Generated `tsv` columns have `attgenerated = 's'` (stored).
-- `format_type` for embedding columns is `vector(1024)`.
+- Unique keys, HNSW/GIN indexes, `vector(1024)`, and the `vector` extension are proven by ingestion `ON CONFLICT`, ticket idempotency, hybrid search, the SKIP LOCKED queue, and the `EXPLAIN (ANALYZE, BUFFERS)` benchmark — not by inspecting `pg_extension`, `pg_indexes`, or `pg_get_constraintdef`.
+- Generated `tsv` ranks a distinctive title token strictly higher than a distinctive body token (`ts_rank_cd` with title weight `A` and body weight `B`).
 
 ## 3. Embedding provider
 
