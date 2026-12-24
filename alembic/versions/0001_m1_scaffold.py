@@ -118,7 +118,9 @@ def upgrade() -> None:
             CONSTRAINT triage_jobs_ticket_id_key UNIQUE (ticket_id),
             CONSTRAINT triage_jobs_status_check CHECK (
                 status IN ('pending', 'in_progress', 'completed', 'failed', 'dead_letter')
-            )
+            ),
+            CONSTRAINT triage_jobs_retry_count_check CHECK (retry_count >= 0),
+            CONSTRAINT triage_jobs_max_retries_check CHECK (max_retries > 0)
         )
         """
     )

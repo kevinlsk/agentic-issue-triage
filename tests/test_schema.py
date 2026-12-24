@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
 from psycopg import Connection
-from psycopg.errors import CheckViolation, UniqueViolation
+from psycopg.errors import CheckViolation, DataError, ForeignKeyViolation, UniqueViolation
 
 EXPECTED_TABLES = {"documents", "historical_issues", "tickets", "triage_jobs"}
 UNIT_EMBEDDING = [0.0] * 1023 + [1.0]
@@ -68,14 +68,16 @@ def insert_triage_job(
     *,
     ticket_id: UUID,
     status: str = "pending",
+    retry_count: int = 0,
+    max_retries: int = 3,
 ) -> UUID:
     row = conn.execute(
         """
-        INSERT INTO triage_jobs (ticket_id, status)
-        VALUES (%s, %s)
+        INSERT INTO triage_jobs (ticket_id, status, retry_count, max_retries)
+        VALUES (%s, %s, %s, %s)
         RETURNING id
         """,
-        (ticket_id, status),
+        (ticket_id, status, retry_count, max_retries),
     ).fetchone()
     assert row is not None
     return row[0]
@@ -112,9 +114,11 @@ def test_clean_migration_round_trip(alembic_cfg: Config, migrated_database: str)
         ("triage_jobs.status", "INSERT", "unknown_status"),
         ("triage_jobs.status", "UPDATE", "unknown_status"),
         ("documents.chunk_index", "INSERT", -1),
+        ("triage_jobs.retry_count", "INSERT", -1),
+        ("triage_jobs.max_retries", "INSERT", 0),
     ],
 )
-def test_invalid_enum_values_rejected_by_database_constraints(
+def test_invalid_field_values_rejected_by_database_constraints(
     field: str,
     operation: str,
     value: str | int,
@@ -137,8 +141,16 @@ def test_invalid_enum_values_rejected_by_database_constraints(
                 "UPDATE triage_jobs SET status = %s WHERE ticket_id = %s",
                 (str(value), ticket_id),
             )
-        else:
+        elif field == "documents.chunk_index" and operation == "INSERT":
             insert_document(conn, source_path="docs/a.md", chunk_index=int(value))
+        elif field == "triage_jobs.retry_count" and operation == "INSERT":
+            ticket_id = insert_ticket(conn, idempotency_key="retry-count-insert")
+            insert_triage_job(conn, ticket_id=ticket_id, retry_count=int(value))
+        elif field == "triage_jobs.max_retries" and operation == "INSERT":
+            ticket_id = insert_ticket(conn, idempotency_key="max-retries-insert")
+            insert_triage_job(conn, ticket_id=ticket_id, max_retries=int(value))
+        else:
+            raise AssertionError(f"unhandled case: {field} {operation}")
     conn.rollback()
 
 
@@ -215,3 +227,36 @@ def test_title_tokens_rank_higher_than_body_content_tokens_in_generated_tsvector
         assert row is not None
         title_rank, body_rank = row
         assert title_rank > body_rank
+
+
+def test_orphan_triage_jobs_rejected(conn: Connection) -> None:
+    with pytest.raises(ForeignKeyViolation):
+        insert_triage_job(conn, ticket_id=uuid4())
+    conn.rollback()
+
+
+@pytest.mark.parametrize("table", ["documents", "historical_issues"])
+def test_wrong_embedding_dimensions_rejected(table: str, conn: Connection) -> None:
+    short_embedding = [0.0, 1.0, 0.0]
+    with pytest.raises(DataError):
+        if table == "documents":
+            conn.execute(
+                """
+                INSERT INTO documents (source_path, chunk_index, title, content, embedding)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                ("docs/a.md", 0, "title", "content", short_embedding),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO historical_issues (
+                    github_issue_number, title, body, raw_labels,
+                    triage_category, embedding, metadata
+                ) VALUES (
+                    %s, %s, %s, '[]'::jsonb, %s, %s, '{}'::jsonb
+                )
+                """,
+                (1, "title", "body", "other", short_embedding),
+            )
+    conn.rollback()
