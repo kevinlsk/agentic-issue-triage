@@ -23,6 +23,48 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 | [M17 — GitHub Actions Eval Regression Gate](#m17--github-actions-eval-regression-gate) | Planned | [`specs/m17-eval-ci-regression-gate.md`](specs/m17-eval-ci-regression-gate.md) | GitHub Actions Regression Gate | M10 |
 | [M18 — Next.js Eval Metrics View](#m18--nextjs-eval-metrics-view) | Planned | [`specs/m18-nextjs-eval-metrics-ui.md`](specs/m18-nextjs-eval-metrics-ui.md) | Eval Metrics View | M10, M13, M17 |
 
+## Dependency Timeline
+
+Each bar is one milestone (`1d`). `after` lists match the `Depends on` column 1:1. Red (`crit`) is the remaining longest path **M3 → M5 → M6 → M7 → M8 → M10 → M17 → M18** (M1 → M2 → M5 → … is the same length; M1 and M2 are already done).
+
+```mermaid
+gantt
+    title Milestone dependency DAG
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+    todayMarker off
+
+    section Completed
+    M1 Project Scaffold and Schema           :done, m1, 2026-01-01, 1d
+    M2 Corpus Prep and GitHub Source         :done, m2, after m1, 1d
+
+    section Core Search and Triage
+    M3 Embedding Providers                   :crit, m3, after m1, 1d
+    M5 Idempotent Corpus Upsert              :crit, m5, after m2 m3, 1d
+    M6 Hybrid Search                         :crit, m6, after m3 m5, 1d
+    M7 Bedrock Triage Worker                 :crit, m7, after m4 m6 m9, 1d
+    M8 Guardrails and Escalation             :crit, m8, after m7, 1d
+
+    section API and Observability
+    M4 Ticket Queue SKIP LOCKED              :m4, after m1, 1d
+    M9 FastAPI Ticket API                    :m9, after m4, 1d
+    M14 Health and Validation Errors         :m14, after m9, 1d
+    M11 OpenTelemetry Traces and Metrics     :m11, after m8 m14, 1d
+
+    section Frontend UI
+    M13 Ticket and Trace UI                  :m13, after m7 m9, 1d
+    M18 Eval Metrics View                    :crit, m18, after m10 m13 m17, 1d
+
+    section Eval and Benchmarks
+    M10 Golden Dataset and Scorers           :crit, m10, after m7 m8, 1d
+    M15 Query Benchmarks                     :m15, after m4 m6, 1d
+    M17 Eval CI Regression Gate              :crit, m17, after m10, 1d
+
+    section AWS Terraform
+    M12 Modular AWS Stack                    :m12, after m1, 1d
+    M16 Terraform Tests and Lifecycle        :m16, after m12, 1d
+```
+
 ## Parallel Execution Waves
 
 Same-wave milestones have no DAG edge between them and **must not edit the same source file**. Prioritised by fan-out from M1 (embeddings, queue, Terraform), then the critical path M3→M5→M6→M7→M8→M10→M17, with remaining work scheduled by technical risk (queue concurrency, Bedrock tool loop, eval gate).
