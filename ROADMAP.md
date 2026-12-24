@@ -10,7 +10,7 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 | [M4 — Ticket Queue (`SKIP LOCKED`)](#m4--ticket-queue-skip-locked) | Planned | [`specs/m4-ticket-queue.md`](specs/m4-ticket-queue.md) | `SELECT ... FOR UPDATE SKIP LOCKED` Ticket Queue | M1 |
 | [M5 — Idempotent Corpus Upsert](#m5--idempotent-corpus-upsert) | Planned | [`specs/m5-idempotent-corpus-upsert.md`](specs/m5-idempotent-corpus-upsert.md) | Idempotent Persistence | M2, M3 |
 | [M6 — Hybrid Search](#m6--hybrid-search) | Planned | [`specs/m6-hybrid-search.md`](specs/m6-hybrid-search.md) | `pgvector` HNSW + `tsvector` RRF Search & `JSONB` Filtering | M3, M5 |
-| [M7 — Structured Tool-Calling Bedrock Triage Worker](#m7--structured-tool-calling-bedrock-triage-worker) | Planned | [`specs/m7-bedrock-triage-worker.md`](specs/m7-bedrock-triage-worker.md) | Structured Tool-Calling Triage Worker | M4, M6 |
+| [M7 — Structured Tool-Calling Bedrock Triage Worker](#m7--structured-tool-calling-bedrock-triage-worker) | Planned | [`specs/m7-bedrock-triage-worker.md`](specs/m7-bedrock-triage-worker.md) | Structured Tool-Calling Triage Worker | M4, M6, M9 |
 | [M8 — Input/Output Guardrails & Escalation](#m8--inputoutput-guardrails--escalation) | Planned | [`specs/m8-triage-guardrails-and-escalation.md`](specs/m8-triage-guardrails-and-escalation.md) | Input/Output Guardrails & Escalation | M7 |
 | [M9 — FastAPI Ticket Submission & Lookup API](#m9--fastapi-ticket-submission--lookup-api) | Planned | [`specs/m9-fastapi-ticket-api.md`](specs/m9-fastapi-ticket-api.md) | Ticket Submission & Lookup API | M4 |
 | [M10 — Golden Eval Dataset & Scorers](#m10--golden-eval-dataset--scorers) | Planned | [`specs/m10-golden-eval-dataset-and-scorers.md`](specs/m10-golden-eval-dataset-and-scorers.md) | Golden Dataset & Scorers | M7, M8 |
@@ -37,7 +37,7 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 - **Wave 1:** M3, M4, M12.
 - **Wave 2:** M5 (after M3), M9 (after M4).
 - **Wave 3:** M6 (after M3+M5).
-- **Wave 4:** M7, M15 (after M4+M6).
+- **Wave 4:** M7 (after M4+M6+M9), M15 (after M4+M6).
 - **Wave 5:** M8 (after M7), M13 (after M7+M9), M14 (after M9).
 - **Wave 6:** M10 (after M7+M8), M11 (after M8+M14), M16 (after M12).
 - **Wave 7:** M17 (after M10).
@@ -82,7 +82,7 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 
 ## M7 — Structured Tool-Calling Bedrock Triage Worker
 
-*Planned. Spec: [`specs/m7-bedrock-triage-worker.md`](specs/m7-bedrock-triage-worker.md). Depends on: M4, M6. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `src/issue_triage/pricing.py`, Alembic `triage_results` revision, `tests/test_worker.py`, `tests/fixtures_m7.py`. Edits: `src/issue_triage/api/tickets.py` (join `triage_results` into `GET /tickets/{id}`).*
+*Planned. Spec: [`specs/m7-bedrock-triage-worker.md`](specs/m7-bedrock-triage-worker.md). Depends on: M4, M6, M9. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `src/issue_triage/pricing.py`, Alembic `triage_results` revision, `tests/test_worker.py`, `tests/fixtures_m7.py`. Edits: `src/issue_triage/api/tickets.py` (join `triage_results` into `GET /tickets/{id}`). Remains Wave 4 (M9 is Wave 2).*
 
 1. **Structured Tool-Calling Triage Worker** — AWS Bedrock Converse API worker that classifies tickets with tools (`search_docs`, `search_similar_issues`).
 
@@ -118,7 +118,7 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 
 ## M13 — Next.js Ticket Submission & Live Trace View
 
-*Planned. Spec: [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md). Depends on: M7, M9. Owns: `web/app/` (ticket/home routes, not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`.*
+*Planned. Spec: [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md). Depends on: M7, M9. Owns: `web/package.json`, `web/next.config.*`, `web/tsconfig.json`, `web/src/app/layout.tsx`, `web/app/` ticket/home routes (not `web/app/evals/`), `web/e2e/tickets.spec.ts`, `web/e2e/tickets-visual.spec.ts`.*
 
 1. **Ticket Submission & Live Trace/Citation View** — Submit a ticket and watch traces plus retrieved citations from `GET /tickets/{id}` (`triage_result.trace` / `citations` stored by M7).
 

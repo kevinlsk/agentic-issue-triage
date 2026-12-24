@@ -1,7 +1,7 @@
 ## Technical Constraints
-- Depends on: M4, M6. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `src/issue_triage/pricing.py`, the Alembic revision that creates `triage_results`, `tests/test_worker.py`, `tests/fixtures_m7.py`. Edits: `src/issue_triage/api/tickets.py` (join `triage_results` into `GET /tickets/{id}` after M9 ships the null stub). Parallel with M15. May append `BEDROCK_TRIAGE_MODEL` to `.env.example` (no secret values).
+- Depends on: M4, M6, M9. Owns: `src/issue_triage/worker.py`, `src/issue_triage/triage.py`, `src/issue_triage/llm.py`, `src/issue_triage/pricing.py`, the Alembic revision that creates `triage_results`, `tests/test_worker.py`, `tests/fixtures_m7.py`. Edits: `src/issue_triage/api/tickets.py` (join `triage_results` into `GET /tickets/{id}` after M9 ships the null stub). Remains Wave 4 (M9 is Wave 2). Parallel with M15. May append `BEDROCK_TRIAGE_MODEL` to `.env.example` (no secret values).
 - Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m7.py` or fixtures local to `tests/test_worker.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
-- Python 3.12 package `issue-triage` adds a worker (`python -m issue_triage worker`) that `claim_jobs` (M4) under a stable `worker_id`, runs a structured tool-calling loop through `TriageLLMProvider` (Bedrock Converse API behind the protocol; `FakeTriageLLMProvider` is the only provider tests construct), and persists a schema-validated `TriageResult` then `complete_job(job_id, worker_id)`. Failures call `fail_job(job_id, worker_id, error, backoff_seconds=...)`. Alembic adds `triage_results` (unique `ticket_id` FK → `tickets` ON DELETE CASCADE). If `complete_job` / `fail_job` raises a stale-owner domain error (lease reclaimed by another worker), this worker must **not** insert or upsert `triage_results` for that ticket.
+- Python 3.12 package `issue-triage` adds a worker (`python -m issue_triage worker`) that `claim_jobs` (M4) under a stable `worker_id`, runs a structured tool-calling loop through `TriageLLMProvider` (Bedrock Converse API behind the protocol; `FakeTriageLLMProvider` is the only provider tests construct), then **in a single database transaction** verifies ownership (`SELECT ... FOR UPDATE` on `triage_jobs` where `id = job_id AND claimed_by = worker_id AND status = 'in_progress'`), upserts a schema-validated `TriageResult` into `triage_results` **only if that lock succeeded**, and `complete_job(job_id, worker_id)` in the same transaction. Failures call `fail_job(job_id, worker_id, error, backoff_seconds=...)` (no `triage_results` write). Alembic adds `triage_results` (unique `ticket_id` FK → `tickets` ON DELETE CASCADE). If ownership was lost, the transaction rolls back: no `triage_results` row is inserted or updated, and `complete_job` is not applied.
 - Tools exposed to the model are exactly `search_docs` and `search_similar_issues` (M6 `hybrid_search`). Max tool-call rounds per job is `8`. Transient LLM backoff is `min(1.0 * 2 ** retry_count, 60.0)` seconds (`fail_job` backoff argument).
 - **`triage_result` JSON contract** (stored by M7 on `triage_results` and returned by `GET /tickets/{id}` after M7 wires the join; M9 returns `null` and never queries this table):
 
@@ -140,10 +140,11 @@
 
 **Scenario: A worker whose lease was reclaimed does not overwrite triage_results**
 - Given worker `"a"` claimed a job, produced a schema-valid result, and meanwhile worker `"b"` reclaimed the stale lease
-- When `"a"` attempts to persist and `complete_job(job_id, worker_id="a")`
-- Then M4 raises a stale-owner domain error
-- And `"a"` does not insert or upsert `triage_results`
+- When `"a"` opens one transaction that locks ownership (`claimed_by="a"`, `status='in_progress'`), would upsert `triage_results`, and would `complete_job(job_id, worker_id="a")`
+- Then the ownership lock finds no matching row (stale owner)
+- And the transaction rolls back: zero `triage_results` rows are inserted or updated for that `ticket_id`
 - And the job remains `in_progress` with `claimed_by="b"`
+- And a concurrent inspect of `triage_results` never observes a write from `"a"` that outlived the rollback
 
 **Scenario: Worker idle on an empty queue is a clean no-op**
 - Given no claimable jobs

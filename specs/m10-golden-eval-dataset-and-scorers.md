@@ -3,7 +3,7 @@
 - Parallel-wave isolation: this milestone does not edit `tests/conftest.py`. Tests use `tests/fixtures_m10.py` or fixtures local to `tests/test_eval.py`. Additions to `pyproject.toml` / `.env.example` are append-only single lines; if another same-wave PR also appends, land in ascending milestone number.
 - Python 3.12 package `issue-triage` adds an offline eval harness (`python -m issue_triage eval`) that reads a checked-in golden dataset of 30–50 cases, scores each run with deterministic functions plus an injectable LLM-as-judge provider (`FakeJudgeProvider` in tests), and writes JSON + Markdown reports **without** a `passed` field (M17 `evaluate_thresholds` owns pass/fail).
 - Golden cases are derived from real `pydantic/pydantic` closed issues (titles/bodies/labels sufficient to route the eight-class taxonomy) plus adversarial guardrail/escalation cases (injection, PII, hallucinated citations, low confidence). The pytest suite uses `DeterministicEmbeddingProvider`, `FakeTriageLLMProvider`, and `FakeJudgeProvider` — zero GitHub and zero AWS calls.
-- `citation_existence` is scored against the seeded fixture corpus in `tests/fixtures/` (M2 fixture issues + `docs/` markdown ingested via M5). A cited `id` exists if it is present in that ingested corpus.
+- Each per-case `scores` object is exactly `{"category_match": bool, "escalation_match": bool, "citation_existence": float}` with `citation_existence` in `[0.0, 1.0]`. `citation_existence` is scored against the seeded fixture corpus in `tests/fixtures/` (M2 fixture issues + `docs/` markdown ingested via M5). A cited `id` exists if it is present in that ingested corpus (`1.0` all exist, `0.5` half exist).
 - `avg_cost_usd` is the mean of per-case `usage.estimated_cost_usd` computed with the same M7 `pricing.py` unit-price table.
 - `p95_latency_ms` uses nearest-rank: index `ceil(0.95 * n)` in 1-based ranks on latencies sorted ascending (for `n=5`, rank `5`, the max). For `n=0` the harness does not score (empty dataset fails first).
 - Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
@@ -56,7 +56,8 @@
 **Scenario: The aggregate report is written as JSON and Markdown**
 - Given a successful eval run with `--output-dir`
 - When the command finishes
-- Then `report.json` contains all metrics and per-case rows (id, expected, predicted, scores, latency_ms, cost_usd) and does **not** contain `passed`
+- Then `report.json` contains all metrics and per-case rows (`id`, `expected`, `predicted`, `scores`, `latency_ms`, `cost_usd`) and does **not** contain `passed`
+- And each per-case `scores` object is exactly `{"category_match": bool, "escalation_match": bool, "citation_existence": float}` where `citation_existence` is in `[0.0, 1.0]` (`1.0` when every cited id exists in the `tests/fixtures/` corpus, `0.5` when half exist, `0.0` when none exist; `citations=[]` scores `1.0`)
 - And `report.md` includes a summary table of those metrics (no pass/fail badge)
 - And rerunning with the same fakes and dataset produces the same metric values (latencies may be asserted with a stubbed clock)
 
