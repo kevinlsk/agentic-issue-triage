@@ -50,6 +50,12 @@
 - And the next provider call's conversation includes the tool result payload (hit ids, titles, snippets)
 - And `search_similar_issues` likewise searches `historical_issues`
 
+**Scenario: Parallel tool results are sent in one user message**
+- Given a fake provider whose first assistant response contains multiple `toolUse` blocks in a single turn (for example both `search_docs` and `search_similar_issues`)
+- When the worker processes the job
+- Then all resulting `toolResult` blocks are sent back together in a single `user` message in order
+- And the conversation preserves strict `user`/`assistant` role alternation for Bedrock Converse
+
 **Scenario: An unknown tool name returns a structured tool error and does not crash**
 - Given a fake provider whose first response requests tool `"not_a_tool"`
 - When the worker processes the job
