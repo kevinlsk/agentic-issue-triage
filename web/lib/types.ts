@@ -5,11 +5,17 @@ export type Citation = {
   snippet: string;
 };
 
+export type TraceError = {
+  code: string;
+  message: string;
+  field?: string;
+};
+
 export type TraceStep = {
   name: string;
   arguments: Record<string, unknown>;
   duration_ms: number;
-  error: string | null;
+  error: TraceError | string | null;
 };
 
 export type Usage = {

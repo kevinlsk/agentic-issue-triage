@@ -3,7 +3,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { isTerminalFailure, lookupTicket, submitTicket, TicketApiError } from "@/lib/api";
 import { SAMPLE_ISSUES } from "@/lib/samples";
-import type { Citation, TicketDetail, TriageResult } from "@/lib/types";
+import type { Citation, TicketDetail, TraceStep, TriageResult } from "@/lib/types";
 
 type Phase = "empty" | "loading" | "completed" | "error";
 
@@ -25,6 +25,17 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, ms);
   });
+}
+
+function formatTraceError(error: TraceStep["error"]): string | null {
+  if (!error) {
+    return null;
+  }
+  if (typeof error === "string") {
+    return error;
+  }
+  const field = error.field ? ` (${error.field})` : "";
+  return `${error.code}: ${error.message}${field}`;
 }
 
 export function TicketDesk() {
@@ -387,13 +398,16 @@ function TriageCard({
             aria-label="Execution trace"
           >
             <ol>
-              {result.trace.map((step, index) => (
-                <li key={`${step.name}-${index}`}>
-                  <strong>{step.name}</strong>
-                  <span>{step.duration_ms} ms</span>
-                  {step.error ? <span>{step.error}</span> : null}
-                </li>
-              ))}
+              {result.trace.map((step, index) => {
+                const errorText = formatTraceError(step.error);
+                return (
+                  <li key={`${step.name}-${index}`}>
+                    <strong>{step.name}</strong>
+                    <span>{step.duration_ms} ms</span>
+                    {errorText ? <span>{errorText}</span> : null}
+                  </li>
+                );
+              })}
             </ol>
             <dl className="usage-grid">
               <div>

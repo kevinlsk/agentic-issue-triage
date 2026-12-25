@@ -55,6 +55,12 @@
 - Then the expanded region lists both tool names, their timings, and the token/cost breakdown from `usage` (not from OTel)
 - And activating the control again collapses the region (tools no longer visible)
 
+**Scenario: The execution trace panel renders structured tool error objects without crashing**
+- Given a completed ticket whose triage result execution trace includes a tool step with `error: {code: "invalid_tool_arguments", message: "query_text must be a non-empty string", field: "query_text"}`
+- When the demo user activates the control named `/trace/i`
+- Then the expanded region displays the error code and message as accessible text
+- And the demo home page remains usable without crashing
+
 **Scenario: An API 500 surfaces an accessible error banner with retry**
 - Given the submit API returns `500`
 - When the demo user submits a valid ticket

@@ -158,6 +158,41 @@ test("The execution trace panel expands tool calls, timings, and token/cost from
   await expect(page.getByText("search_similar_issues")).toHaveCount(0);
 });
 
+test("The execution trace panel renders structured tool error objects without crashing", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+  await installTicketApiMock(page, {
+    triageResult: {
+      trace: [
+        {
+          name: "search_docs",
+          arguments: { query_text: "" },
+          duration_ms: 4,
+          error: {
+            code: "invalid_tool_arguments",
+            message: "query_text must be a non-empty string",
+            field: "query_text",
+          },
+        },
+      ],
+    },
+  });
+  await openHome(page);
+  await fillCustomTicket(page, "Custom crash", "repro steps");
+  await submitTicket(page);
+  await expect(triageCard(page)).toBeVisible();
+  await page.getByRole("button", { name: /trace/i }).click();
+  const traceRegion = page.getByRole("region", { name: /trace/i });
+  await expect(traceRegion.getByText(/invalid_tool_arguments/)).toBeVisible();
+  await expect(traceRegion.getByText(/query_text must be a non-empty string/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ticket submission and trace" })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
 test("An API 500 surfaces an accessible error banner with retry", async ({ page }) => {
   await installTicketApiMock(page, { postStatus: 500, postFailures: 1 });
   await openHome(page);
