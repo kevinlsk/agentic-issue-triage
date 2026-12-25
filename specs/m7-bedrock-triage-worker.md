@@ -35,107 +35,107 @@
 ## Feature: Structured Tool-Calling Triage Worker
 
 **Scenario: A claimed job is completed with schema-validated triage output**
-- Given a pending ticket `"json schema extra fields"` and a `FakeTriageLLMProvider` scripted to call `search_docs` then `search_similar_issues` then return valid JSON (category `json_schema`, priority `high`, confidence `0.9`, citation ids from the tool results, a drafted reply)
-- When the worker claims and processes that job
+- Given a pending ticket `"json schema extra fields"` and a triage model scripted to call `search_docs` then `search_similar_issues` then return valid JSON (category `json_schema`, priority `high`, confidence `0.9`, citation ids from the tool results, a drafted reply)
+- When the triage worker claims and processes that job
 - Then `triage_jobs.status` is `completed` and `last_error` is `NULL`
 - And `triage_results` for that `ticket_id` stores the validated category, priority, confidence, drafted_reply, `escalated=false`
 - And stored `citations` are objects `{id, source_type, title, snippet}` whose ids came from the tool results (`source_type` `"document"` or `"historical_issue"`)
 - And stored `trace` lists both tool calls in order with names, arguments, and timings
 - And stored `usage` includes `model_id`, `input_tokens`, `output_tokens`, and `estimated_cost_usd` from `pricing.py`
 
-**Scenario: Tools are invoked with the model's arguments and results are fed back**
-- Given a fake provider whose first response is a tool-use of `search_docs` with `{"query_text": "BaseModel extra"}`
-- When the worker processes the job
+**Scenario: Tools are invoked with the triage model's arguments and results are fed back**
+- Given the triage model whose first response is a tool-use of `search_docs` with `{"query_text": "BaseModel extra"}`
+- When the triage worker processes the job
 - Then `hybrid_search` is actually executed on `documents` with that query (deterministic embeddings)
-- And the next provider call's conversation includes the tool result payload (hit ids, titles, snippets)
+- And the next call to the triage model includes the tool result payload (hit ids, titles, snippets)
 - And `search_similar_issues` likewise searches `historical_issues`
 
 **Scenario: Parallel tool results are sent in one user message**
-- Given an LLM response that contains multiple `toolUse` blocks in a single turn (for example both `search_docs` and `search_similar_issues`)
-- When the worker processes the job
+- Given the triage model returns multiple `toolUse` blocks in a single turn (for example both `search_docs` and `search_similar_issues`)
+- When the triage worker processes the job
 - Then all resulting `toolResult` blocks are sent back together in a single `user` message in order
-- And the conversation preserves strict `user`/`assistant` role alternation for Bedrock Converse
+- And the conversation preserves strict `user`/`assistant` role alternation
 
 **Scenario: An unknown tool name returns a structured tool error and does not crash**
-- Given a fake provider whose first response requests tool `"not_a_tool"`
-- When the worker processes the job
-- Then the worker does not raise
-- And the next provider call includes a tool-result error object `{ "error": { "code": "unknown_tool", "message": str } }`
+- Given the triage model whose first response requests tool `"not_a_tool"`
+- When the triage worker processes the job
+- Then the triage worker does not raise
+- And the next call to the triage model includes a tool-result error object `{ "error": { "code": "unknown_tool", "message": str } }`
 - And the job is not `dead_letter` solely because of that unknown name (the loop continues or falls through to a schema-valid persist)
 
 **Scenario: Invalid tool arguments return a structured tool error and do not crash**
-- Given a fake provider that calls `search_docs` with `{"query_text": 123}` or missing `query_text`
-- When the worker processes the job
+- Given the triage model that calls `search_docs` with `{"query_text": 123}` or missing `query_text`
+- When the triage worker processes the job
 - Then `hybrid_search` is not invoked with invalid types
-- And the next provider call includes `{ "error": { "code": "invalid_tool_arguments", "message": str, "field": "query_text" } }`
-- And the worker process does not crash
+- And the next call to the triage model includes `{ "error": { "code": "invalid_tool_arguments", "message": str, "field": "query_text" } }`
+- And the triage worker process does not crash
 
 **Scenario: The tool-call loop stops at the cap with explicit fallback values**
-- Given a fake provider that requests a tool on every turn
-- When the worker processes a job with max rounds `8`
-- Then the provider is not asked for a 9th tool round
+- Given the triage model that requests a tool on every turn
+- When the triage worker processes a job with max rounds `8`
+- Then the triage model is not asked for a 9th tool round
 - And a schema-valid `triage_results` row is stored with `category="other"`, `priority="low"`, `confidence=0.0`, `escalated=true`, `citations=[]`
 - And the job is `completed` (not left `in_progress`, not `dead_letter`)
 - And no hang occurs and no invalid JSON is stored
 
-**Scenario: Transient LLM failure triggers fail_job with exponential backoff**
-- Given a fake provider that raises a timeout / 429-shaped transient error on the first Converse call and a job with `retry_count=0`
-- When the worker processes the claimed job
+**Scenario: Transient triage model failure triggers fail_job with exponential backoff**
+- Given the triage model that raises a timeout / 429-shaped transient error on the first call and a job with `retry_count=0`
+- When the triage worker processes the claimed job
 - Then `fail_job` is invoked: `status='failed'`, `retry_count` incremented, `last_error` set
 - And `available_at` is approximately `now() + min(1.0 * 2 ** 0, 60.0)` seconds (1s); a job with `retry_count=5` before fail uses `min(1.0 * 2 ** 5, 60.0)` = `32`; `retry_count=10` is capped at `60`
 - And no `triage_results` row is written
 
 **Scenario: Transient tool failure triggers fail_job with backoff**
-- Given a fake provider that requests `search_docs` and the search layer raises a transient database error
-- When the worker processes the job
+- Given the triage model that requests `search_docs` and the search layer raises a transient database error
+- When the triage worker processes the job
 - Then the job is `failed` with `last_error` set and a future `available_at` using the same backoff formula
 - And no `triage_results` row is written
 
 **Scenario: Invalid JSON on the first try followed by valid JSON on retry persists the valid result**
-- Given a fake provider whose first final message is not valid JSON and whose second final message is valid schema JSON (`category="bug"`, `escalated=false`, citations from tool results)
-- When the worker processes the job
-- Then the provider is invoked one extra time after the first parse failure
+- Given the triage model whose first final message is not valid JSON and whose second final message is valid schema JSON (`category="bug"`, `escalated=false`, citations from tool results)
+- When the triage worker processes the job
+- Then the triage model is invoked one extra time after the first parse failure
 - And the persisted row is the valid payload (`category="bug"`, `escalated=false`)
 - And the job is `completed`
 
 **Scenario: Invalid JSON is retried once then escalated without persisting corrupted output**
-- Given a fake provider whose first final message is not valid JSON and whose second final message is also not valid JSON
-- When the worker processes the job
-- Then the provider is invoked one extra time after the first parse failure (a single retry)
+- Given the triage model whose first final message is not valid JSON and whose second final message is also not valid JSON
+- When the triage worker processes the job
+- Then the triage model is invoked one extra time after the first parse failure (a single retry)
 - And no raw invalid payload is stored in `triage_results`
 - And a schema-valid envelope is persisted with `escalated=true` and `category="other"`
 - And the job is `completed` — never `completed` with unparseable JSON
 
 **Scenario: Invalid schema (unknown category / bad confidence) is retried once then escalated**
-- Given a fake provider that returns JSON with `category="not-a-class"` or `confidence=1.5` on both the first final message and the retry
-- When the worker processes the job
+- Given the triage model that returns JSON with `category="not-a-class"` or `confidence=1.5` on both the first final message and the retry
+- When the triage worker processes the job
 - Then the first payload is rejected by schema validation
 - And after one retry still invalid, nothing that violates the schema is persisted
 - And a schema-valid envelope is stored with `escalated=true` and `category="other"` and the job is `completed`
 
-**Scenario: The worker claims with FOR UPDATE SKIP LOCKED and does not double-process**
-- Given two worker processes and one pending job
+**Scenario: The triage worker claims with FOR UPDATE SKIP LOCKED and does not double-process**
+- Given two triage worker processes and one pending job
 - When both attempt to claim/process
 - Then exactly one writes `triage_results` and `complete_job`
 - And the other observes an empty claim
 
 **Scenario: A retried job upserts triage_results on ticket_id**
 - Given a `triage_results` row already exists for `ticket_id=T` from a previous attempt
-- When the worker completes the job again (reclaim after fail, or a second persist)
+- When the triage worker completes the job again (reclaim after fail, or a second persist)
 - Then `INSERT ... ON CONFLICT (ticket_id) DO UPDATE` leaves exactly one `triage_results` row for `T`
 - And the row contains the latest validated payload
 - And the caller does not observe a unique-violation
 
 **Scenario: An empty search result set still produces a schema-valid result**
-- Given a corpus that matches nothing and a fake provider that returns valid JSON with `citations=[]` and low confidence
-- When the worker processes the job
+- Given a corpus that matches nothing and the triage model that returns valid JSON with `citations=[]` and low confidence
+- When the triage worker processes the job
 - Then `complete_job` runs
 - And `citations` is `[]` (not fabricated ids)
 
-**Scenario: Token and model metadata come from the provider usage object and pricing.py**
-- Given a fake provider that reports `input_tokens=100`, `output_tokens=40`, `model_id="fake-triage"` and a pricing row `{input_usd_per_1k: 0.001, output_usd_per_1k: 0.002}`
+**Scenario: Token and model metadata come from the triage model usage object and pricing.py**
+- Given the triage model reports `input_tokens=100`, `output_tokens=40`, and a `model_id` matching a pricing row `{input_usd_per_1k: 0.001, output_usd_per_1k: 0.002}`
 - When the job completes
-- Then stored `usage` is `{ "model_id": "fake-triage", "input_tokens": 100, "output_tokens": 40, "estimated_cost_usd": 0.00018 }` within `1e-9`
+- Then stored `usage` has that `model_id`, `input_tokens=100`, `output_tokens=40`, and `estimated_cost_usd=0.00018` within `1e-9`
 - And `GET /tickets/{id}` (after M7 wires the join) returns `triage_result` with that `usage` plus `category`, `priority`, `confidence`, structured `citations`, `drafted_reply`, `escalated`, and `trace`
 
 **Scenario: GET /tickets/{id} joins triage_results when present and stays null otherwise**
@@ -144,16 +144,16 @@
 - Then `GET /tickets/{T}` returns `triage_result` matching the contract above
 - And `GET /tickets/{U}` for a ticket with no row still returns `"triage_result": null`
 
-**Scenario: A worker whose lease was reclaimed does not overwrite triage_results**
-- Given worker `"a"` claimed a job, produced a schema-valid result, and meanwhile worker `"b"` reclaimed the stale lease
+**Scenario: A triage worker whose lease was reclaimed does not overwrite triage_results**
+- Given triage worker `"a"` claimed a job, produced a schema-valid result, and meanwhile triage worker `"b"` reclaimed the stale lease
 - When `"a"` opens one transaction that locks ownership (`claimed_by="a"`, `status='in_progress'`), would upsert `triage_results`, and would `complete_job(job_id, worker_id="a")`
 - Then the ownership lock finds no matching row (stale owner)
 - And the transaction rolls back: zero `triage_results` rows are inserted or updated for that `ticket_id`
 - And the job remains `in_progress` with `claimed_by="b"`
 - And a concurrent inspect of `triage_results` never observes a write from `"a"` that outlived the rollback
 
-**Scenario: Worker idle on an empty queue is a clean no-op**
+**Scenario: Triage worker idle on an empty queue is a clean no-op**
 - Given no claimable jobs
-- When the worker runs one poll iteration
+- When the triage worker runs one poll iteration
 - Then it does not raise
 - And it does not write `triage_results`
