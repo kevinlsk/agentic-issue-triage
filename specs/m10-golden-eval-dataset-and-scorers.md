@@ -91,3 +91,30 @@
 - When the eval harness starts
 - Then it exits non-zero naming the path
 - And it does not create a report
+
+**Scenario: An eval run preserves pre-existing tickets, triage jobs, and triage results**
+- Given a ticket, its triage job, and its triage result already stored
+- And a second ticket whose triage job is still `pending`
+- When the eval harness scores the golden dataset
+- Then the stored ticket, triage job, and triage result remain unchanged
+- And the `pending` triage job remains `pending`
+
+**Scenario: Citation existence ignores non-fixture corpus rows already in the database**
+- Given the fixture corpus ingested for the eval run
+- And a document chunk that is not part of that fixture corpus
+- And a golden case whose drafted triage result cites that non-fixture document chunk
+- When the eval harness scores citation existence
+- Then the non-fixture id is treated as absent from the ingested fixture corpus
+- And that case's `citation_existence` is `0.0`
+
+**Scenario: A database error during eval scoring rolls back and removes eval tickets and triage jobs**
+- Given a ticket, its triage job, and its triage result already stored
+- And a second ticket whose triage job is still `pending`
+- And a golden dataset
+- When a database error interrupts the eval harness partway through scoring
+- Then the eval harness rolls back
+- And the original database error is surfaced
+- And tickets and triage jobs created by that eval run are removed
+- And no eval-run triage job remains `in_progress`
+- And the stored ticket, triage job, and triage result remain unchanged
+- And the `pending` triage job remains `pending`
