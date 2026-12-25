@@ -2,9 +2,9 @@
 
 Agentic GitHub issue triage for [`pydantic/pydantic`](https://github.com/pydantic/pydantic). A FastAPI service accepts tickets, a PostgreSQL 16 queue (`SELECT ... FOR UPDATE SKIP LOCKED`) hands them to a tool-using AWS Bedrock worker, and hybrid retrieval over `pgvector` HNSW plus `tsvector` Reciprocal Rank Fusion supplies documentation and similar-issue citations. OpenTelemetry traces the API, database, and model/tool calls. A 36-case offline golden eval and regression gate sit in CI. A Next.js UI covers ticket submission, citations, execution traces, and eval metrics. Terraform in `infra/` describes the AWS stack.
 
-![Ticket Desk showing a completed triage result](docs/screenshots/ticket-desk.png)
+![Ticket Desk showing a completed triage result](https://cursor.com/artifacts/c/art-ad41202a-80a1-4c54-ab40-09acd620f167)
 
-![Eval Metrics showing the 36-case offline report](docs/screenshots/eval-metrics.png)
+![Eval Metrics showing the 36-case offline report](https://cursor.com/artifacts/c/art-fdd2bbbb-96a5-4fa9-b22f-de691a6d06de)
 
 ## Architecture
 
