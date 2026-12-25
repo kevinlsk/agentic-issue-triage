@@ -10,6 +10,36 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 DEFAULT_CLAIM_TIMEOUT_SECONDS = 300
+CLAIM_CANDIDATES_SQL = """
+WITH pending AS (
+    SELECT *
+    FROM triage_jobs
+    WHERE status IN ('pending', 'failed')
+      AND available_at <= now()
+      AND retry_count < max_retries
+    ORDER BY available_at ASC, created_at ASC
+    LIMIT %s
+    FOR UPDATE SKIP LOCKED
+),
+stale AS (
+    SELECT *
+    FROM triage_jobs
+    WHERE status = 'in_progress'
+      AND claimed_at IS NOT NULL
+      AND claimed_at <= now() - make_interval(secs => %s)
+    ORDER BY available_at ASC, created_at ASC
+    LIMIT %s
+    FOR UPDATE SKIP LOCKED
+)
+SELECT *
+FROM (
+    SELECT * FROM pending
+    UNION ALL
+    SELECT * FROM stale
+) AS candidates
+ORDER BY available_at ASC, created_at ASC
+LIMIT %s
+"""
 
 SubmitOutcome = Literal["created", "replayed", "conflict"]
 
@@ -119,23 +149,8 @@ def claim_jobs(
     claimed: list[Job] = []
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """
-            SELECT *
-            FROM triage_jobs
-            WHERE (
-                status IN ('pending', 'failed')
-                AND available_at <= now()
-                AND retry_count < max_retries
-            ) OR (
-                status = 'in_progress'
-                AND claimed_at IS NOT NULL
-                AND claimed_at <= now() - make_interval(secs => %s)
-            )
-            ORDER BY available_at ASC, created_at ASC
-            LIMIT %s
-            FOR UPDATE SKIP LOCKED
-            """,
-            (claim_timeout_seconds, batch_size),
+            CLAIM_CANDIDATES_SQL,
+            (batch_size, claim_timeout_seconds, batch_size, batch_size),
         )
         rows = cur.fetchall()
         for row in rows:

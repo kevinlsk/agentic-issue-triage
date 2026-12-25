@@ -4,8 +4,8 @@ from pathlib import Path
 
 import psycopg
 
+from fixtures_m15 import benchmark_database as benchmark_database
 from fixtures_m15 import (
-    ROOT,
     connect,
     embeddings_close,
     fetch_document_keys,
@@ -18,11 +18,8 @@ from fixtures_m15 import (
     seqscan_disabled_section,
     table_counts,
 )
-from fixtures_m15 import benchmark_database as benchmark_database
 from fixtures_m15 import unmigrated_benchmark_database as unmigrated_benchmark_database
 from issue_triage.embeddings import DeterministicEmbeddingProvider
-
-DEFAULT_REPORT = ROOT / "benchmarks" / "m15-explain.md"
 
 
 def test_a_fixed_seed_produces_an_identical_seeded_corpus_across_runs(
@@ -81,9 +78,9 @@ def test_a_fixed_seed_produces_an_identical_seeded_corpus_across_runs(
 
 def test_the_report_records_postgresql_16_pgvector_row_counts_seed_and_buffers(
     benchmark_database: str,
+    tmp_path: Path,
 ) -> None:
-    if DEFAULT_REPORT.exists():
-        DEFAULT_REPORT.unlink()
+    output = tmp_path / "m15-explain.md"
     result = run_benchmark(
         "--seed",
         "42",
@@ -93,12 +90,14 @@ def test_the_report_records_postgresql_16_pgvector_row_counts_seed_and_buffers(
         "200",
         "--queue-jobs",
         "100",
+        "--output",
+        str(output),
         "--confirm-truncate",
         benchmark_url=benchmark_database,
     )
     assert result.returncode == 0, result.stderr
-    assert DEFAULT_REPORT.is_file()
-    report = DEFAULT_REPORT.read_text(encoding="utf-8")
+    assert output.is_file()
+    report = output.read_text(encoding="utf-8")
     assert "PostgreSQL" in report
     assert "16" in report
     assert "pgvector" in report.lower()
@@ -140,18 +139,14 @@ def test_seqscan_disabled_plans_show_hnsw_gin_and_triage_jobs_claim_idx_index_sc
     section = seqscan_disabled_section(report)
     has_hnsw = (
         "historical_issues_embedding_hnsw" in section
-        or "documents_embedding_hnsw" in section
-        or ("hnsw" in section.lower() and "Index Scan" in section)
+        and "documents_embedding_hnsw" in section
     )
     assert has_hnsw
-    has_gin_tsv = ("tsv" in section.lower()) and (
-        "GIN" in section or "gin" in section.lower() or "Index Scan" in section
-    )
+    has_gin_tsv = (
+        "historical_issues_tsv_gin" in section or "documents_tsv_gin" in section
+    ) and ("Bitmap Index Scan" in section or "Index Scan" in section)
     assert has_gin_tsv
-    has_claim_index = "triage_jobs_claim_idx" in section or (
-        "Index Scan" in section and "triage_jobs" in section
-    )
-    assert has_claim_index
+    assert "triage_jobs_claim_idx" in section
 
 
 def test_the_benchmark_command_migrates_analyzes_and_writes_output(

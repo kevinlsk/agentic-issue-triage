@@ -58,14 +58,13 @@ def hybrid_search(
     candidate_k: int = 50,
     rrf_k: int = 60,
 ) -> list[SearchHit]:
-    content_column = _require_searchable_table(table)
+    _require_searchable_table(table)
     _require_positive_limit(limit)
     embedding = _require_query_embedding(query_embedding)
     register_vector(conn)
     vector_rows = _vector_candidates(
         conn,
         table=table,
-        content_column=content_column,
         query_embedding=embedding,
         metadata_filter=metadata_filter,
         candidate_k=candidate_k,
@@ -73,7 +72,6 @@ def hybrid_search(
     text_rows = _text_candidates(
         conn,
         table=table,
-        content_column=content_column,
         query_text=query_text,
         metadata_filter=metadata_filter,
         candidate_k=candidate_k,
@@ -107,26 +105,76 @@ def _require_query_embedding(query_embedding: Sequence[float]) -> list[float]:
     return embedding
 
 
-def _vector_candidates(
-    conn: Connection,
-    *,
+def vector_candidates_sql(
     table: str,
-    content_column: str,
-    query_embedding: Sequence[float],
-    metadata_filter: dict[str, Any] | None,
-    candidate_k: int,
-) -> list[dict[str, Any]]:
-    filter_sql, filter_params = _metadata_clause(metadata_filter)
-    sql = f"""
+    *,
+    metadata_filter: dict[str, Any] | None = None,
+) -> str:
+    content_column = _require_searchable_table(table)
+    filter_sql, _filter_params = _metadata_clause(metadata_filter)
+    return f"""
         SELECT id, title, {content_column} AS content, metadata,
                embedding <=> %s AS cosine_distance
         FROM {table}
         {filter_sql}
-        ORDER BY embedding <=> %s, id
+        ORDER BY embedding <=> %s
         LIMIT %s
     """
+
+
+def vector_candidates_params(
+    query_embedding: Sequence[float],
+    *,
+    metadata_filter: dict[str, Any] | None = None,
+    candidate_k: int = 50,
+) -> list[Any]:
+    _filter_sql, filter_params = _metadata_clause(metadata_filter)
     bound = Vector(list(query_embedding))
-    params: list[Any] = [bound, *filter_params, bound, candidate_k]
+    return [bound, *filter_params, bound, candidate_k]
+
+
+def text_candidates_sql(
+    table: str,
+    *,
+    metadata_filter: dict[str, Any] | None = None,
+) -> str:
+    content_column = _require_searchable_table(table)
+    filter_sql, _filter_params = _metadata_clause(metadata_filter, prefix="AND")
+    return f"""
+        SELECT id, title, {content_column} AS content, metadata,
+               ts_rank_cd(tsv, plainto_tsquery('english', %s)) AS ts_rank
+        FROM {table}
+        WHERE tsv @@ plainto_tsquery('english', %s)
+        {filter_sql}
+        ORDER BY ts_rank_cd(tsv, plainto_tsquery('english', %s)) DESC, id
+        LIMIT %s
+    """
+
+
+def text_candidates_params(
+    query_text: str,
+    *,
+    metadata_filter: dict[str, Any] | None = None,
+    candidate_k: int = 50,
+) -> list[Any]:
+    _filter_sql, filter_params = _metadata_clause(metadata_filter, prefix="AND")
+    return [query_text, query_text, *filter_params, query_text, candidate_k]
+
+
+def _vector_candidates(
+    conn: Connection,
+    *,
+    table: str,
+    query_embedding: Sequence[float],
+    metadata_filter: dict[str, Any] | None,
+    candidate_k: int,
+) -> list[dict[str, Any]]:
+    sql = vector_candidates_sql(table, metadata_filter=metadata_filter)
+    params = vector_candidates_params(
+        query_embedding,
+        metadata_filter=metadata_filter,
+        candidate_k=candidate_k,
+    )
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(sql, params)
         return list(cur.fetchall())
@@ -136,22 +184,16 @@ def _text_candidates(
     conn: Connection,
     *,
     table: str,
-    content_column: str,
     query_text: str,
     metadata_filter: dict[str, Any] | None,
     candidate_k: int,
 ) -> list[dict[str, Any]]:
-    filter_sql, filter_params = _metadata_clause(metadata_filter, prefix="AND")
-    sql = f"""
-        SELECT id, title, {content_column} AS content, metadata,
-               ts_rank_cd(tsv, plainto_tsquery('english', %s)) AS ts_rank
-        FROM {table}
-        WHERE tsv @@ plainto_tsquery('english', %s)
-        {filter_sql}
-        ORDER BY ts_rank_cd(tsv, plainto_tsquery('english', %s)) DESC, id
-        LIMIT %s
-    """
-    params: list[Any] = [query_text, query_text, *filter_params, query_text, candidate_k]
+    sql = text_candidates_sql(table, metadata_filter=metadata_filter)
+    params = text_candidates_params(
+        query_text,
+        metadata_filter=metadata_filter,
+        candidate_k=candidate_k,
+    )
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(sql, params)
         return list(cur.fetchall())

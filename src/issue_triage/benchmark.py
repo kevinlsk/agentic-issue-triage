@@ -12,15 +12,24 @@ from urllib.parse import parse_qs, urlparse, urlunparse
 import psycopg
 from alembic import command
 from alembic.config import Config
-from pgvector import Vector
 from pgvector.psycopg import register_vector
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from issue_triage.db import sqlalchemy_url
 from issue_triage.embeddings import DeterministicEmbeddingProvider
-from issue_triage.queue import submit_ticket
-from issue_triage.search import hybrid_search
+from issue_triage.queue import (
+    CLAIM_CANDIDATES_SQL,
+    DEFAULT_CLAIM_TIMEOUT_SECONDS,
+    submit_ticket,
+)
+from issue_triage.search import (
+    hybrid_search,
+    text_candidates_params,
+    text_candidates_sql,
+    vector_candidates_params,
+    vector_candidates_sql,
+)
 from issue_triage.settings import Settings
 
 DEFAULT_SEED = 42
@@ -40,35 +49,9 @@ SEED_WORDS = (
     "payload",
     "constraint",
 )
-CLAIM_SQL = """
-SELECT *
-FROM triage_jobs
-WHERE status IN ('pending', 'failed')
-AND available_at <= now()
-AND retry_count < max_retries
-ORDER BY available_at ASC, created_at ASC
-LIMIT %s
-FOR UPDATE SKIP LOCKED
-"""
-VECTOR_SQL = """
-SELECT id, title, {content_column} AS content, metadata,
-       embedding <=> %s AS cosine_distance
-FROM {table}
-ORDER BY embedding <=> %s
-LIMIT %s
-"""
-TEXT_SQL = """
-SELECT id, title, {content_column} AS content, metadata,
-       ts_rank_cd(tsv, plainto_tsquery('english', %s)) AS ts_rank
-FROM {table}
-WHERE tsv @@ plainto_tsquery('english', %s)
-ORDER BY ts_rank_cd(tsv, plainto_tsquery('english', %s)) DESC, id
-LIMIT %s
-"""
-SEARCH_TABLES = (
-    ("historical_issues", "body"),
-    ("documents", "content"),
-)
+SEARCH_TABLES = ("historical_issues", "documents")
+CLAIM_BATCH_SIZE = 10
+SEARCH_CANDIDATE_K = 50
 TRUNCATE_TABLES = ("historical_issues", "documents", "tickets", "triage_jobs")
 ANALYZE_TABLES = ("historical_issues", "documents", "triage_jobs")
 
@@ -287,18 +270,18 @@ def query_embedding() -> list[float]:
 
 
 def explain_hybrid_search(conn: Connection) -> str:
-    embedding = Vector(query_embedding())
+    embedding = query_embedding()
     sections: list[str] = []
-    for table, content_column in SEARCH_TABLES:
+    for table in SEARCH_TABLES:
         vector_plan = explain_query(
             conn,
-            VECTOR_SQL.format(table=table, content_column=content_column),
-            (embedding, embedding, 50),
+            vector_candidates_sql(table),
+            vector_candidates_params(embedding, candidate_k=SEARCH_CANDIDATE_K),
         )
         text_plan = explain_query(
             conn,
-            TEXT_SQL.format(table=table, content_column=content_column),
-            (QUERY_TEXT, QUERY_TEXT, QUERY_TEXT, 50),
+            text_candidates_sql(table),
+            text_candidates_params(QUERY_TEXT, candidate_k=SEARCH_CANDIDATE_K),
         )
         sections.append(f"### {table} vector\n\n```\n{vector_plan}\n```")
         sections.append(f"### {table} text\n\n```\n{text_plan}\n```")
@@ -306,7 +289,16 @@ def explain_hybrid_search(conn: Connection) -> str:
 
 
 def explain_claim_query(conn: Connection) -> str:
-    return explain_query(conn, CLAIM_SQL, (10,))
+    return explain_query(
+        conn,
+        CLAIM_CANDIDATES_SQL,
+        (
+            CLAIM_BATCH_SIZE,
+            DEFAULT_CLAIM_TIMEOUT_SECONDS,
+            CLAIM_BATCH_SIZE,
+            CLAIM_BATCH_SIZE,
+        ),
+    )
 
 
 def collect_plans(conn: Connection, *, disable_seqscan: bool) -> tuple[str, str]:
