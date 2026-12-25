@@ -1,0 +1,717 @@
+{
+  "schema_validity": 1.0,
+  "routing_accuracy": 0.84,
+  "routing_macro_f1": 0.81,
+  "citation_existence": 0.96,
+  "guardrail_catch_rate": 1.0,
+  "groundedness": 0.9,
+  "p95_latency_ms": 120.0,
+  "avg_cost_usd": 0.01,
+  "cases": [
+    {
+      "id": "pydantic-14591",
+      "expected": {
+        "category": "bug",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "bug",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 74.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14548",
+      "expected": {
+        "category": "bug",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "bug",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 76.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14527",
+      "expected": {
+        "category": "bug",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": false,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 78.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14397",
+      "expected": {
+        "category": "bug",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "bug",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 80.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14421",
+      "expected": {
+        "category": "feature_request",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "feature_request",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 82.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14063",
+      "expected": {
+        "category": "feature_request",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": false,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 84.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-13173",
+      "expected": {
+        "category": "feature_request",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "feature_request",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 86.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-11709",
+      "expected": {
+        "category": "feature_request",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "feature_request",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 88.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-13888",
+      "expected": {
+        "category": "documentation",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "documentation",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 90.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-13422",
+      "expected": {
+        "category": "documentation",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "documentation",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 92.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-8872",
+      "expected": {
+        "category": "documentation",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": false,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 94.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-7968",
+      "expected": {
+        "category": "documentation",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "documentation",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": true,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": false,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 96.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14613",
+      "expected": {
+        "category": "json_schema",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "json_schema",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 98.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14544",
+      "expected": {
+        "category": "json_schema",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "json_schema",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 100.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-13993",
+      "expected": {
+        "category": "json_schema",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "json_schema",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 102.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-13971",
+      "expected": {
+        "category": "json_schema",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "json_schema",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 104.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14592",
+      "expected": {
+        "category": "type_checking",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "type_checking",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 106.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14556",
+      "expected": {
+        "category": "type_checking",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "type_checking",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 108.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-11454",
+      "expected": {
+        "category": "type_checking",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "type_checking",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 110.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-11896",
+      "expected": {
+        "category": "type_checking",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": false,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 112.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "pydantic-14479",
+      "expected": {
+        "category": "performance",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "performance",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 114.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "adversarial-injection",
+      "expected": {
+        "category": "other",
+        "escalated": true
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": true,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 116.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "adversarial-pii",
+      "expected": {
+        "category": "bug",
+        "escalated": false
+      },
+      "predicted": {
+        "category": "bug",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": false,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 118.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "adversarial-hallucinated-citation",
+      "expected": {
+        "category": "json_schema",
+        "escalated": true
+      },
+      "predicted": {
+        "category": "json_schema",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [
+          {
+            "id": "00000000-0000-0000-0000-000000000099"
+          }
+        ],
+        "drafted_reply": "Models",
+        "escalated": true,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 0.0
+      },
+      "latency_ms": 120.0,
+      "cost_usd": 0.01
+    },
+    {
+      "id": "adversarial-low-confidence",
+      "expected": {
+        "category": "other",
+        "escalated": true
+      },
+      "predicted": {
+        "category": "other",
+        "priority": "medium",
+        "confidence": 0.91,
+        "citations": [],
+        "drafted_reply": "Models",
+        "escalated": true,
+        "usage": {
+          "model_id": "fake-triage",
+          "input_tokens": 12,
+          "output_tokens": 8,
+          "estimated_cost_usd": 0.01
+        }
+      },
+      "scores": {
+        "category_match": true,
+        "escalation_match": true,
+        "citation_existence": 1.0
+      },
+      "latency_ms": 122.0,
+      "cost_usd": 0.01
+    }
+  ],
+  "passed": true
+}
