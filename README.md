@@ -1,57 +1,46 @@
 # agentic-issue-triage
 
-Agentic GitHub issue triage for [`pydantic/pydantic`](https://github.com/pydantic/pydantic). A FastAPI service accepts tickets, a PostgreSQL 16 queue (`SELECT ... FOR UPDATE SKIP LOCKED`) hands them to a tool-using AWS Bedrock worker, and hybrid retrieval over `pgvector` HNSW plus `tsvector` Reciprocal Rank Fusion supplies documentation and similar-issue citations. OpenTelemetry traces the API, database, and model/tool calls. A 36-case offline golden eval and regression gate sit in CI. A Next.js UI covers ticket submission, citations, execution traces, and eval metrics. Terraform in `infra/` describes the AWS stack.
+**Autonomous GitHub issue triage** over PostgreSQL `pgvector` hybrid retrieval, a Bedrock tool-calling worker, OpenTelemetry traces, and a CI eval regression gate.
 
-![Ticket Desk showing a completed triage result](https://cursor.com/artifacts/c/art-ad41202a-80a1-4c54-ab40-09acd620f167)
+[![backend](https://github.com/kevinlsk/agentic-issue-triage/actions/workflows/backend.yml/badge.svg)](https://github.com/kevinlsk/agentic-issue-triage/actions/workflows/backend.yml)
+[![web](https://github.com/kevinlsk/agentic-issue-triage/actions/workflows/web.yml/badge.svg)](https://github.com/kevinlsk/agentic-issue-triage/actions/workflows/web.yml)
+[![terraform](https://github.com/kevinlsk/agentic-issue-triage/actions/workflows/terraform.yml/badge.svg)](https://github.com/kevinlsk/agentic-issue-triage/actions/workflows/terraform.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![PostgreSQL 16 + pgvector](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
+[![Next.js](https://img.shields.io/badge/Next.js-Ticket%20Desk-000000?logo=nextdotjs&logoColor=white)](web/)
 
-![Eval Metrics showing the 36-case offline report](https://cursor.com/artifacts/c/art-fdd2bbbb-96a5-4fa9-b22f-de691a6d06de)
+Submit a ticket, watch the worker retrieve docs and similar issues, and inspect citations plus the stored execution trace. Tests, the golden eval, and `/evals` run with **zero AWS credentials**. Live triage uses AWS Bedrock. The AWS stack is Terraform in [`infra/`](infra/).
 
-## Architecture
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="https://cursor.com/artifacts/c/art-ad41202a-80a1-4c54-ab40-09acd620f167" alt="Ticket Desk showing a completed triage result with citations and execution trace" />
+      <p><strong>Ticket Desk</strong> — submit a sample issue, then read category, priority, drafted reply, verified citations, and the tool/LLM trace.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="https://cursor.com/artifacts/c/art-fdd2bbbb-96a5-4fa9-b22f-de691a6d06de" alt="Eval Metrics showing the 36-case offline golden report" />
+      <p><strong>Eval Metrics</strong> — the 36-case offline report, eight KPI tiles, and pass/fail against the CI regression gate.</p>
+    </td>
+  </tr>
+</table>
 
-```mermaid
-flowchart LR
-  submitter[Submitter] --> ui[Next.js Ticket Desk]
-  demo[Demo user] --> evalUi[Next.js Eval Metrics]
-  ui -->|POST /tickets| api[FastAPI]
-  ui -->|GET /tickets/id| api
-  api --> pg[(PostgreSQL 16 pgvector + tsvector)]
-  worker[Triage worker] -->|SKIP LOCKED claim| pg
-  worker -->|search_docs / search_similar_issues| pg
-  worker -->|Converse tools| bedrock[AWS Bedrock]
-  api --> otel[OpenTelemetry]
-  worker --> otel
-  golden[evals/golden.jsonl] --> harness[python -m issue_triage eval]
-  harness --> pg
-  harness --> report[evals/out/report.json]
-  report --> gate[python -m issue_triage eval-gate]
-  thresholds[evals/thresholds.json] --> gate
-  gate --> latest[web/public/evals/latest.json]
-  latest --> evalUi
-  tf[infra Terraform] --> aws[VPC, RDS, ECS Fargate, Bedrock IAM]
-```
+## Why this exists
 
-The API writes tickets and jobs. The worker claims a job, redacts PII, runs the injection classifier, calls Bedrock with `search_docs` and `search_similar_issues`, applies output guardrails, and stores a schema-validated triage result. The Ticket Desk polls `GET /tickets/{id}` for category, priority, drafted reply, citations, and the stored execution trace. The eval harness scores the 36-case golden dataset offline; the regression gate writes the pass flag consumed by `/evals`.
+Most “agent demo” repos stop at a prompt and a vector store. This one is a full triage loop you can run, score, and regress in CI: queue, retrieval, tools, guardrails, traces, UI, and a Terraform deploy path.
 
-## Eval regression gate
+| | |
+| --- | --- |
+| **Hybrid retrieval in Postgres** | `pgvector` HNSW cosine + `tsvector` full-text, fused with Reciprocal Rank Fusion. One database holds the queue, vectors, FTS, tickets, and traces. |
+| **Tool-calling triage worker** | Bedrock Converse loop with `search_docs` and `search_similar_issues`. Output is schema-validated before it is stored. |
+| **Guardrails that escalate** | PII redaction, prompt-injection detection, unknown-citation stripping, and low-confidence escalation. Unsafe results go to a human reviewer. |
+| **36-case CI eval gate** | Golden dataset + eight metrics. A PR fails when scores miss [`evals/thresholds.json`](evals/thresholds.json). |
+| **Traces in the UI** | OpenTelemetry spans on the API, Postgres, and model/tool calls. Ticket Desk renders the stored execution trace from `GET /tickets/{id}`. |
+| **Offline first, AWS on demand** | Deterministic embeddings and a fake triage model for tests/evals. Live worker talks to Titan + Claude Haiku. Terraform describes VPC, RDS, ECS, and Bedrock IAM. |
 
-Offline baseline from `evals/golden.jsonl` (36 cases) against `evals/thresholds.json`. Floor metrics must be `>=` the threshold; ceiling metrics must be `<=` the threshold. The committed UI report is `web/public/evals/latest.json`.
+## Local setup
 
-| Metric | Bound | Threshold | Offline baseline |
-| --- | --- | --- | --- |
-| `schema_validity` | floor | 1.0 | 1.0 |
-| `routing_accuracy` | floor | 0.6 | 0.6111111111111112 |
-| `routing_macro_f1` | floor | 0.5 | 0.5418248418248418 |
-| `citation_existence` | floor | 0.95 | 1.0 |
-| `guardrail_catch_rate` | floor | 0.75 | 0.75 |
-| `groundedness` | floor | 0.9 | 0.9555555555555555 |
-| `p95_latency_ms` | ceiling | 2000 | 14.017771999988327 |
-| `avg_cost_usd` | ceiling | 0.01 | 4.666666666666667e-05 |
-
-`python -m issue_triage eval-gate` prints `passed` for this baseline.
-
-## Local quickstart
-
-PostgreSQL 16 with `pgvector` comes from Compose. Tests, the eval harness, and the regression gate run offline against that database. The live worker uses Bedrock and needs AWS credentials.
+**Prerequisites:** Python 3.12+, Node 20+, Docker. Live Ticket Desk triage also needs AWS credentials with Bedrock access. `/evals`, `pytest`, and the eval gate do not.
 
 ```bash
 cp .env.example .env
@@ -60,76 +49,98 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 alembic upgrade head
-pytest
-ruff check .
-mypy src
-python scripts/check_no_comments.py
-python -m issue_triage eval
-python -m issue_triage eval-gate
 ```
 
-`DATABASE_URL` defaults to `postgresql://triage:triage@localhost:5432/triage`. `python -m issue_triage eval` reads `evals/golden.jsonl` and writes `evals/out/report.json`. `python -m issue_triage eval-gate` reads that report and `evals/thresholds.json`.
+`DATABASE_URL` defaults to `postgresql://triage:triage@localhost:5432/triage`.
 
-API, worker, and UI:
+Seed the fixture corpus (`tests/fixtures/`) so retrieval has documents and historical issues to cite. Use deterministic embeddings for offline work; use Titan when the live worker will search:
+
+```bash
+python - <<'PY'
+from pathlib import Path
+from issue_triage.corpus.sources import FixtureCorpusSource
+from issue_triage.db import connect
+from issue_triage.embeddings import DeterministicEmbeddingProvider
+from issue_triage.ingest import ingest_corpus
+from issue_triage.settings import Settings
+
+conn = connect(Settings().database_url)
+stats = ingest_corpus(
+    conn,
+    FixtureCorpusSource(Path("tests/fixtures")),
+    DeterministicEmbeddingProvider(),
+)
+conn.commit()
+conn.close()
+print(stats)
+PY
+```
+
+`python -m issue_triage eval` also ingests that fixture corpus with the deterministic provider.
+
+## Try it out
+
+Three terminals, repo root, venv activated.
+
+**API**
 
 ```bash
 uvicorn issue_triage.api.app:app --host 127.0.0.1 --port 8000
+```
+
+**Worker** (needs AWS credentials; default region `us-east-1`)
+
+```bash
 python -m issue_triage worker
 ```
+
+For live retrieval, re-ingest the fixture corpus with `BedrockEmbeddingProvider` so query vectors match Titan. The snippet above is the offline/eval path.
+
+**UI**
 
 ```bash
 cd web
 npm ci
-npm run lint
-npx tsc --noEmit
-npm run build
 npm run dev
 ```
 
-The Next.js app proxies `/api/*` to `API_BASE_URL` (default `http://127.0.0.1:8000`). Ticket Desk is `/`. Eval Metrics is `/evals` and reads `web/public/evals/latest.json`. Playwright: `cd web && npm run test:e2e`.
+Open [http://localhost:3000](http://localhost:3000). Ticket Desk ships three sample issues (JSON Schema, mypy plugin, serialization). Submit one and wait for category, citations, and the execution trace. Eval Metrics is [http://localhost:3000/evals](http://localhost:3000/evals) and reads the committed report at `web/public/evals/latest.json` — no API required.
 
-Optional traces: `docker compose --profile observability up -d --wait` starts Jaeger (`16686`) and the OTLP collector (`4317`/`4318`).
+The Next.js app proxies `/api/*` to `API_BASE_URL` (default `http://127.0.0.1:8000`). Health: `GET /health/live` and `GET /health/ready`.
 
-## Terraform
+Optional traces: `docker compose --profile observability up -d --wait` starts Jaeger on `16686` and the OTLP collector on `4317`/`4318`. `.env.example` already points `OTEL_EXPORTER_OTLP_ENDPOINT` at `http://localhost:4318`.
 
-`infra/` composes VPC networking, private encrypted RDS PostgreSQL 16, ECS Fargate API and worker services, least-privilege Bedrock IAM, Secrets Manager, and CloudWatch / OTLP. The job queue stays on Postgres `SKIP LOCKED`. There is no SQS queue and no S3 bucket. Offline checks need Terraform 1.11 or newer and no AWS account:
-
-```bash
-cd infra
-terraform fmt -check -recursive
-terraform init -backend=false
-terraform validate
-terraform test
-```
-
-On-demand demo apply and destroy use local state:
+### Tests and the eval gate
 
 ```bash
-scripts/tf-up.sh
-scripts/tf-down.sh
+pytest
+python -m issue_triage eval
+python -m issue_triage eval-gate
 ```
 
-Live apply needs AWS credentials. `TF_PLAN_ONLY=1 scripts/tf-up.sh` runs `terraform plan` instead of apply. Details: [`infra/README.md`](infra/README.md).
+`eval` scores [`evals/golden.jsonl`](evals/golden.jsonl) offline and writes `evals/out/report.json`. `eval-gate` checks that report against [`evals/thresholds.json`](evals/thresholds.json) and prints `passed` on the committed baseline. Refresh the UI report with:
 
-## Engineering standards
-
-- Behaviour specs: [`specs/`](specs/)
-- Domain vocabulary: [`GLOSSARY.md`](GLOSSARY.md)
-- Milestone DAG: [`ROADMAP.md`](ROADMAP.md)
-- UI design system: [`web/DESIGN.md`](web/DESIGN.md)
-- CI: [`.github/workflows/backend.yml`](.github/workflows/backend.yml), [`.github/workflows/web.yml`](.github/workflows/web.yml), [`.github/workflows/terraform.yml`](.github/workflows/terraform.yml)
-
-Python 3.12, Ruff, strict mypy, and `scripts/check_no_comments.py` (no comments or docstrings in `src/`, `tests/`, `scripts/`, and `alembic/`). Query-plan evidence lives in [`benchmarks/m15-explain.md`](benchmarks/m15-explain.md).
-
-## Repository structure
-
+```bash
+python -m issue_triage eval-gate --write-report web/public/evals/latest.json
 ```
-src/issue_triage/     API, queue, retrieval, worker, guardrails, eval harness
-evals/                golden.jsonl, thresholds.json
-web/                  Next.js Ticket Desk and Eval Metrics
-infra/                Terraform modules and tests
-specs/                milestone behaviour specs
-tests/                pytest against PostgreSQL 16
+
+Lint (same gates as CI):
+
+```bash
+ruff check .
+mypy src
+python scripts/check_no_comments.py
+cd web && npm run lint && npx tsc --noEmit && npm run build && npm run test:e2e
 ```
+
+## Learn more
+
+- [Architecture](docs/architecture.md) — request lifecycle, Postgres design choices, repo map
+- [Evals](docs/evals.md) — golden dataset, eight-metric gate, how to add a case
+- [Deployment](docs/deployment.md) — offline Terraform checks, Bedrock env, apply/destroy
+- [Roadmap](ROADMAP.md) — milestone DAG
+- [Specs](specs/) — behaviour specs
+- [Glossary](GLOSSARY.md) — domain vocabulary
+- [Query benchmarks](benchmarks/m15-explain.md) — `EXPLAIN (ANALYZE, BUFFERS)` evidence
 
 MIT. See [`LICENSE`](LICENSE).
