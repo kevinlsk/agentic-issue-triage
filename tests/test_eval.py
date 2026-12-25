@@ -7,6 +7,7 @@ import pytest
 from psycopg import Connection
 
 from fixtures_m10 import (
+    DATABASE_ERROR_MESSAGE,
     FIXTURE_CORPUS,
     GOLDEN_PATH,
     INJECTION_TEXT,
@@ -19,11 +20,15 @@ from fixtures_m10 import (
     UNKNOWN_CITATION_ID,
     combined_output,
     contains_passed_flag,
+    drop_triage_result_abort_trigger,
+    fetch_eval_jobs,
+    fetch_eval_tickets,
     fetch_job_row,
     fetch_result_row,
     fetch_ticket,
     ingest_fixture_corpus,
     insert_non_fixture_document,
+    install_triage_result_abort_trigger,
     outcome,
     run_eval_cli,
     seed_preexisting_ticket_job_and_result,
@@ -31,14 +36,17 @@ from fixtures_m10 import (
     write_jsonl,
     write_text,
 )
+from issue_triage.embeddings import DeterministicEmbeddingProvider
 from issue_triage.eval import (
     FakeJudgeProvider,
     citation_existence,
     guardrail_catch_rate,
     load_golden_dataset,
+    offline_triage_provider,
     p95_latency_ms,
     routing_accuracy,
     routing_macro_f1,
+    run_eval,
     score_eval_run,
 )
 from issue_triage.pricing import estimate_cost_usd
@@ -452,6 +460,57 @@ def test_citation_existence_ignores_non_fixture_corpus_rows_already_in_the_datab
     cited_ids = [str(item["id"]) for item in predicted["citations"]]
     assert non_fixture_id in cited_ids
     assert rows[0]["scores"]["citation_existence"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_database_error_during_eval_scoring_rolls_back_and_removes_eval_tickets_and_triage_jobs(
+    conn: Connection,
+    migrated_database: str,
+    tmp_path: Path,
+) -> None:
+    seeded = seed_preexisting_ticket_job_and_result(conn)
+    dataset = tmp_path / "abort.jsonl"
+    write_jsonl(dataset, [valid_case("abort-1"), valid_case("abort-2")])
+    install_triage_result_abort_trigger(conn)
+    raised: BaseException | None = None
+    try:
+        try:
+            run_eval(
+                dataset_path=dataset,
+                output_dir=tmp_path / "out",
+                fixture_corpus=FIXTURE_CORPUS,
+                database_url=migrated_database,
+                llm=offline_triage_provider(),
+                embeddings=DeterministicEmbeddingProvider(),
+                judge=FakeJudgeProvider(),
+            )
+        except Exception as exc:
+            raised = exc
+    finally:
+        drop_triage_result_abort_trigger(conn)
+    assert raised is not None
+    assert type(raised).__name__ != "InFailedSqlTransaction"
+    assert DATABASE_ERROR_MESSAGE in str(raised)
+    leftover_tickets = fetch_eval_tickets(conn)
+    leftover_jobs = fetch_eval_jobs(conn)
+    assert leftover_tickets == []
+    assert leftover_jobs == []
+    assert all(job["status"] != "in_progress" for job in leftover_jobs)
+    ticket = fetch_ticket(conn, seeded["ticket_id"])
+    job = fetch_job_row(conn, seeded["job_id"])
+    result = fetch_result_row(conn, seeded["ticket_id"])
+    pending_job = fetch_job_row(conn, seeded["pending_job_id"])
+    pending_ticket = fetch_ticket(conn, seeded["pending_ticket_id"])
+    assert ticket is not None
+    assert ticket["idempotency_key"] == "preexisting-eval-ticket"
+    assert ticket["title"] == "Pre-existing ticket title"
+    assert job is not None
+    assert job["status"] == "completed"
+    assert result is not None
+    assert result["drafted_reply"] == seeded["drafted_reply"]
+    assert result["category"] == "bug"
+    assert pending_ticket is not None
+    assert pending_job is not None
+    assert pending_job["status"] == "pending"
 
 
 def load_golden_dataset_from_rows(

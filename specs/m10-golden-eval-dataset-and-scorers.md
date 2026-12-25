@@ -106,3 +106,15 @@
 - When the eval harness scores citation existence
 - Then the non-fixture id is treated as absent from the ingested fixture corpus
 - And that case's `citation_existence` is `0.0`
+
+**Scenario: A database error during eval scoring rolls back and removes eval tickets and triage jobs**
+- Given a ticket, its triage job, and its triage result already stored
+- And a second ticket whose triage job is still `pending`
+- And a golden dataset
+- When a database error interrupts the eval harness partway through scoring
+- Then the eval harness rolls back
+- And the original database error is surfaced
+- And tickets and triage jobs created by that eval run are removed
+- And no eval-run triage job remains `in_progress`
+- And the stored ticket, triage job, and triage result remain unchanged
+- And the `pending` triage job remains `pending`

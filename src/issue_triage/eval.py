@@ -566,6 +566,7 @@ def _fixture_corpus_ids(conn: Connection, fixture_corpus: Path) -> set[str]:
 
 
 def _cleanup_eval_tickets(conn: Connection, ticket_ids: Sequence[UUID]) -> None:
+    conn.rollback()
     if not ticket_ids:
         return
     conn.execute(

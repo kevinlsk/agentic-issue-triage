@@ -120,6 +120,8 @@ def outcome(
 PROBE_TITLE = "UniqueEvalCitationProbeXYZ"
 PROBE_BODY = "UniqueEvalCitationProbeXYZ nested BaseModel validation probe"
 PROBE_SOURCE_PATH = "docs/eval-non-fixture-probe.md"
+DATABASE_ERROR_MESSAGE = "eval harness database error"
+ABORT_TRIGGER_NAME = "abort_eval_triage_result"
 
 
 def insert_non_fixture_document(conn: Connection) -> str:
@@ -209,6 +211,61 @@ def fetch_result_row(conn: Connection, ticket_id: str) -> dict[str, Any] | None:
             (UUID(ticket_id),),
         )
         return cur.fetchone()
+
+
+def install_triage_result_abort_trigger(conn: Connection) -> None:
+    drop_triage_result_abort_trigger(conn)
+    conn.execute(
+        f"""
+        CREATE FUNCTION {ABORT_TRIGGER_NAME}()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+          RAISE EXCEPTION '{DATABASE_ERROR_MESSAGE}';
+        END;
+        $$
+        """
+    )
+    conn.execute(
+        f"""
+        CREATE TRIGGER {ABORT_TRIGGER_NAME}
+        BEFORE INSERT ON triage_results
+        FOR EACH ROW
+        EXECUTE FUNCTION {ABORT_TRIGGER_NAME}()
+        """
+    )
+    conn.commit()
+
+
+def drop_triage_result_abort_trigger(conn: Connection) -> None:
+    conn.execute(f"DROP TRIGGER IF EXISTS {ABORT_TRIGGER_NAME} ON triage_results")
+    conn.execute(f"DROP FUNCTION IF EXISTS {ABORT_TRIGGER_NAME}()")
+    conn.commit()
+
+
+def fetch_eval_tickets(conn: Connection) -> list[dict[str, Any]]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT * FROM tickets WHERE idempotency_key LIKE %s ORDER BY created_at",
+            ("eval-%",),
+        )
+        return list(cur.fetchall())
+
+
+def fetch_eval_jobs(conn: Connection) -> list[dict[str, Any]]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            SELECT triage_jobs.*
+            FROM triage_jobs
+            JOIN tickets ON tickets.id = triage_jobs.ticket_id
+            WHERE tickets.idempotency_key LIKE %s
+            ORDER BY triage_jobs.created_at
+            """,
+            ("eval-%",),
+        )
+        return list(cur.fetchall())
 
 
 def ingest_fixture_corpus(conn: Connection) -> set[str]:
