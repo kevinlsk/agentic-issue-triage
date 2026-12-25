@@ -7,13 +7,17 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from psycopg import Connection
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from issue_triage.corpus.sources import FixtureCorpusSource
 from issue_triage.embeddings import DeterministicEmbeddingProvider
 from issue_triage.ingest import ingest_corpus
 from issue_triage.pricing import estimate_cost_usd
+from issue_triage.queue import submit_ticket
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN_PATH = ROOT / "evals" / "golden.jsonl"
@@ -111,6 +115,100 @@ def outcome(
         },
         "latency_ms": latency_ms,
     }
+
+
+PROBE_TITLE = "UniqueEvalCitationProbeXYZ"
+PROBE_BODY = "UniqueEvalCitationProbeXYZ nested BaseModel validation probe"
+PROBE_SOURCE_PATH = "docs/eval-non-fixture-probe.md"
+
+
+def insert_non_fixture_document(conn: Connection) -> str:
+    embeddings = DeterministicEmbeddingProvider()
+    vector = embeddings.embed([f"{PROBE_TITLE}\n{PROBE_BODY}"])[0]
+    row = conn.execute(
+        """
+        INSERT INTO documents (
+            source_path, chunk_index, title, content, embedding, metadata
+        ) VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING id
+        """,
+        (
+            PROBE_SOURCE_PATH,
+            0,
+            PROBE_TITLE,
+            PROBE_BODY,
+            vector,
+            Jsonb({"kind": "markdown", "eval_probe": True}),
+        ),
+    ).fetchone()
+    assert row is not None
+    conn.commit()
+    return str(row[0])
+
+
+def seed_preexisting_ticket_job_and_result(conn: Connection) -> dict[str, str]:
+    submitted = submit_ticket(
+        conn,
+        idempotency_key="preexisting-eval-ticket",
+        title="Pre-existing ticket title",
+        body="Pre-existing ticket body",
+    )
+    conn.execute(
+        """
+        UPDATE triage_jobs
+        SET status = 'completed', claimed_by = 'preexisting-worker', claimed_at = now()
+        WHERE id = %s
+        """,
+        (submitted.job.id,),
+    )
+    conn.execute(
+        """
+        INSERT INTO triage_results (
+            ticket_id, category, priority, confidence, citations,
+            drafted_reply, escalated, trace, usage
+        ) VALUES (
+            %s, 'bug', 'low', 0.8, '[]'::jsonb,
+            'pre-existing drafted reply', false, '[]'::jsonb,
+            '{"model_id":"fake-triage","input_tokens":1,"output_tokens":1,"estimated_cost_usd":0.0}'::jsonb
+        )
+        """,
+        (submitted.ticket.id,),
+    )
+    pending = submit_ticket(
+        conn,
+        idempotency_key="preexisting-pending-ticket",
+        title="Pending ticket title",
+        body="Pending ticket body",
+    )
+    conn.commit()
+    return {
+        "ticket_id": str(submitted.ticket.id),
+        "job_id": str(submitted.job.id),
+        "pending_ticket_id": str(pending.ticket.id),
+        "pending_job_id": str(pending.job.id),
+        "drafted_reply": "pre-existing drafted reply",
+    }
+
+
+def fetch_ticket(conn: Connection, ticket_id: str) -> dict[str, Any] | None:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT * FROM tickets WHERE id = %s", (UUID(ticket_id),))
+        return cur.fetchone()
+
+
+def fetch_job_row(conn: Connection, job_id: str) -> dict[str, Any] | None:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT * FROM triage_jobs WHERE id = %s", (UUID(job_id),))
+        return cur.fetchone()
+
+
+def fetch_result_row(conn: Connection, ticket_id: str) -> dict[str, Any] | None:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT * FROM triage_results WHERE ticket_id = %s",
+            (UUID(ticket_id),),
+        )
+        return cur.fetchone()
 
 
 def ingest_fixture_corpus(conn: Connection) -> set[str]:

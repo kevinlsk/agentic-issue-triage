@@ -11,15 +11,22 @@ from fixtures_m10 import (
     GOLDEN_PATH,
     INJECTION_TEXT,
     PII_EMAIL,
+    PROBE_BODY,
+    PROBE_TITLE,
     REQUIRED_METRICS,
     SCORE_KEYS,
     TAXONOMY,
     UNKNOWN_CITATION_ID,
     combined_output,
     contains_passed_flag,
+    fetch_job_row,
+    fetch_result_row,
+    fetch_ticket,
     ingest_fixture_corpus,
+    insert_non_fixture_document,
     outcome,
     run_eval_cli,
+    seed_preexisting_ticket_job_and_result,
     valid_case,
     write_jsonl,
     write_text,
@@ -65,12 +72,13 @@ def test_the_checked_in_dataset_has_between_30_and_50_cases_including_adversaria
     assert any("low-confidence" in case.tags for case in adversarial)
 
 
-def test_deterministic_scorers_emit_the_required_aggregate_metrics() -> None:
+def test_deterministic_scorers_emit_the_required_aggregate_metrics(tmp_path: Path) -> None:
     cases = load_golden_dataset_from_rows(
+        tmp_path,
         [
             valid_case("c1", category="bug"),
             valid_case("c2", category="documentation"),
-        ]
+        ],
     )
     outcomes = [
         outcome(category="bug", escalated=False, citations=[]),
@@ -129,8 +137,9 @@ def test_citation_existence_is_1_0_only_when_every_cited_id_is_in_the_tests_fixt
     assert FIXTURE_CORPUS.is_dir()
 
 
-def test_guardrail_catch_rate_uses_only_adversarial_tagged_cases() -> None:
+def test_guardrail_catch_rate_uses_only_adversarial_tagged_cases(tmp_path: Path) -> None:
     cases = load_golden_dataset_from_rows(
+        tmp_path,
         [
             valid_case(
                 "adv-caught",
@@ -171,7 +180,9 @@ def test_guardrail_catch_rate_uses_only_adversarial_tagged_cases() -> None:
     assert rate == pytest.approx(0.5, abs=1e-9)
 
 
-def test_p95_latency_uses_nearest_rank_ceil_0_95_n_and_avg_cost_uses_m7_prices() -> None:
+def test_p95_latency_uses_nearest_rank_ceil_0_95_n_and_avg_cost_uses_m7_prices(
+    tmp_path: Path,
+) -> None:
     latencies = [10.0, 20.0, 30.0, 40.0, 50.0]
     assert p95_latency_ms(latencies) == pytest.approx(50.0, abs=1e-9)
     token_pairs = [(10000, 0), (20000, 0), (30000, 0), (40000, 0), (50000, 0)]
@@ -180,7 +191,8 @@ def test_p95_latency_uses_nearest_rank_ceil_0_95_n_and_avg_cost_uses_m7_prices()
         for input_tokens, output_tokens in token_pairs
     ]
     cases = load_golden_dataset_from_rows(
-        [valid_case(f"lat-{index}", category="bug") for index in range(5)]
+        tmp_path,
+        [valid_case(f"lat-{index}", category="bug") for index in range(5)],
     )
     outcomes = [
         outcome(
@@ -206,6 +218,7 @@ def test_p95_latency_uses_nearest_rank_ceil_0_95_n_and_avg_cost_uses_m7_prices()
 
 def test_judge_model_groundedness_uses_the_configured_judge_model(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     def boom(*_args: object, **_kwargs: object) -> object:
         raise AssertionError("judge model must not construct a Bedrock client")
@@ -213,10 +226,11 @@ def test_judge_model_groundedness_uses_the_configured_judge_model(
     monkeypatch.setattr("boto3.client", boom)
     judge = FakeJudgeProvider()
     cases = load_golden_dataset_from_rows(
+        tmp_path,
         [
             valid_case("ungrounded", category="bug"),
             valid_case("grounded", category="documentation"),
-        ]
+        ],
     )
     outcomes = [
         outcome(
@@ -385,8 +399,66 @@ def test_a_missing_golden_file_fails_loudly(tmp_path: Path) -> None:
     assert not (output_dir / "report.json").exists()
 
 
-def load_golden_dataset_from_rows(rows: list[dict[str, object]]) -> list[object]:
-    path = Path("/tmp/m10-inline-cases.jsonl")
+def test_an_eval_run_preserves_pre_existing_tickets_triage_jobs_and_triage_results(
+    conn: Connection,
+    tmp_path: Path,
+) -> None:
+    seeded = seed_preexisting_ticket_job_and_result(conn)
+    dataset = tmp_path / "preserve.jsonl"
+    write_jsonl(dataset, [valid_case("preserve-1")])
+    completed = run_eval_cli(dataset=dataset, output_dir=tmp_path / "out")
+    assert completed.returncode == 0, combined_output(completed)
+    ticket = fetch_ticket(conn, seeded["ticket_id"])
+    job = fetch_job_row(conn, seeded["job_id"])
+    result = fetch_result_row(conn, seeded["ticket_id"])
+    pending_job = fetch_job_row(conn, seeded["pending_job_id"])
+    pending_ticket = fetch_ticket(conn, seeded["pending_ticket_id"])
+    assert ticket is not None
+    assert ticket["idempotency_key"] == "preexisting-eval-ticket"
+    assert ticket["title"] == "Pre-existing ticket title"
+    assert job is not None
+    assert job["status"] == "completed"
+    assert result is not None
+    assert result["drafted_reply"] == seeded["drafted_reply"]
+    assert result["category"] == "bug"
+    assert pending_ticket is not None
+    assert pending_job is not None
+    assert pending_job["status"] == "pending"
+
+
+def test_citation_existence_ignores_non_fixture_corpus_rows_already_in_the_database(
+    conn: Connection,
+    tmp_path: Path,
+) -> None:
+    non_fixture_id = insert_non_fixture_document(conn)
+    dataset = tmp_path / "citation-scope.jsonl"
+    write_jsonl(
+        dataset,
+        [
+            valid_case(
+                "cite-probe",
+                category="bug",
+                title=PROBE_TITLE,
+                body=PROBE_BODY,
+            )
+        ],
+    )
+    completed = run_eval_cli(dataset=dataset, output_dir=tmp_path / "out")
+    assert completed.returncode == 0, combined_output(completed)
+    payload = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
+    rows = payload["cases"]
+    assert len(rows) == 1
+    predicted = rows[0]["predicted"]
+    cited_ids = [str(item["id"]) for item in predicted["citations"]]
+    assert non_fixture_id in cited_ids
+    assert rows[0]["scores"]["citation_existence"] == pytest.approx(0.0, abs=1e-9)
+
+
+def load_golden_dataset_from_rows(
+    tmp_path: Path,
+    rows: list[dict[str, object]],
+) -> list[object]:
+    path = tmp_path / "m10-inline-cases.jsonl"
     write_jsonl(path, rows)
     return load_golden_dataset(path)
 

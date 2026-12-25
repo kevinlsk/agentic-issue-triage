@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -20,10 +20,10 @@ from issue_triage.embeddings import DeterministicEmbeddingProvider, EmbeddingPro
 from issue_triage.ingest import ingest_corpus
 from issue_triage.llm import FakeTriageLLMProvider, TriageLLMProvider
 from issue_triage.pricing import estimate_cost_usd
-from issue_triage.queue import submit_ticket
+from issue_triage.queue import Job, submit_ticket
 from issue_triage.settings import Settings
 from issue_triage.triage import CATEGORIES, PRIORITIES
-from issue_triage.worker import poll_once
+from issue_triage.worker import persist_owned_result, run_triage_loop
 
 TAXONOMY = (
     "bug",
@@ -289,11 +289,11 @@ def run_eval(
     cases = load_golden_dataset(dataset_path)
     timer = time.perf_counter if clock is None else clock
     conn = connect(database_url)
+    created_ticket_ids: list[UUID] = []
     try:
-        _reset_eval_tables(conn)
         ingest_corpus(conn, FixtureCorpusSource(fixture_corpus), embeddings)
         conn.commit()
-        corpus_ids = _corpus_ids(conn)
+        corpus_ids = _fixture_corpus_ids(conn, fixture_corpus)
         outcomes: list[dict[str, Any]] = []
         run_id = uuid4().hex
         for case in cases:
@@ -304,6 +304,7 @@ def run_eval(
                 llm=llm,
                 embeddings=embeddings,
                 run_id=run_id,
+                created_ticket_ids=created_ticket_ids,
             )
             finished = timer()
             outcome["latency_ms"] = max(0.0, (finished - started) * 1000.0)
@@ -315,6 +316,7 @@ def run_eval(
             judge=judge,
         )
     finally:
+        _cleanup_eval_tickets(conn, created_ticket_ids)
         conn.close()
     write_reports(output_dir, report)
     return report
@@ -532,23 +534,78 @@ def _predicted_payload(outcome: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _reset_eval_tables(conn: Connection) -> None:
+def _fixture_corpus_ids(conn: Connection, fixture_corpus: Path) -> set[str]:
+    source = FixtureCorpusSource(fixture_corpus)
+    issue_numbers = [issue.number for issue in source.closed_issues()]
+    source_paths = [document.source_path for document in source.markdown_documents()]
+    ids: set[str] = set()
+    with conn.cursor() as cur:
+        if issue_numbers:
+            cur.execute(
+                """
+                SELECT id
+                FROM historical_issues
+                WHERE github_issue_number = ANY(%s)
+                """,
+                (issue_numbers,),
+            )
+            for row in cur.fetchall():
+                ids.add(str(row[0]))
+        if source_paths:
+            cur.execute(
+                """
+                SELECT id
+                FROM documents
+                WHERE source_path = ANY(%s)
+                """,
+                (source_paths,),
+            )
+            for row in cur.fetchall():
+                ids.add(str(row[0]))
+    return ids
+
+
+def _cleanup_eval_tickets(conn: Connection, ticket_ids: Sequence[UUID]) -> None:
+    if not ticket_ids:
+        return
     conn.execute(
-        "TRUNCATE triage_results, triage_jobs, tickets RESTART IDENTITY CASCADE"
+        "DELETE FROM tickets WHERE id = ANY(%s)",
+        (list(ticket_ids),),
     )
     conn.commit()
 
 
-def _corpus_ids(conn: Connection) -> set[str]:
-    ids: set[str] = set()
-    with conn.cursor() as cur:
-        cur.execute("SELECT id FROM historical_issues")
-        for row in cur.fetchall():
-            ids.add(str(row[0]))
-        cur.execute("SELECT id FROM documents")
-        for row in cur.fetchall():
-            ids.add(str(row[0]))
-    return ids
+def _claim_eval_job(conn: Connection, job_id: UUID, worker_id: str) -> Job:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            UPDATE triage_jobs
+            SET status = 'in_progress',
+                claimed_at = now(),
+                claimed_by = %s,
+                updated_at = now()
+            WHERE id = %s AND status = 'pending'
+            RETURNING *
+            """,
+            (worker_id, job_id),
+        )
+        row = cur.fetchone()
+    if row is None:
+        raise EvalError("eval harness could not claim its triage job")
+    conn.commit()
+    return Job(
+        id=row["id"],
+        ticket_id=row["ticket_id"],
+        status=row["status"],
+        retry_count=row["retry_count"],
+        max_retries=row["max_retries"],
+        available_at=row["available_at"],
+        last_error=row["last_error"],
+        claimed_at=row["claimed_at"],
+        claimed_by=row["claimed_by"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
 
 
 def _triage_case(
@@ -558,6 +615,7 @@ def _triage_case(
     llm: TriageLLMProvider,
     embeddings: EmbeddingProvider,
     run_id: str,
+    created_ticket_ids: list[UUID],
 ) -> dict[str, Any]:
     submitted = submit_ticket(
         conn,
@@ -566,15 +624,23 @@ def _triage_case(
         body=case.body,
         metadata={"eval_case_id": case.id, "tags": list(case.tags)},
     )
+    created_ticket_ids.append(submitted.ticket.id)
     conn.commit()
-    processed = poll_once(
+    job = _claim_eval_job(conn, submitted.job.id, "eval-harness")
+    result = run_triage_loop(
         conn,
-        worker_id="eval-harness",
+        job,
         llm=llm,
         embeddings=embeddings,
     )
-    if processed is None:
-        raise EvalError(f"eval harness did not claim a job for case {case.id}")
+    persist_owned_result(
+        conn,
+        job_id=job.id,
+        worker_id="eval-harness",
+        ticket_id=job.ticket_id,
+        result=result,
+    )
+    conn.commit()
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             "SELECT * FROM triage_results WHERE ticket_id = %s",
@@ -583,7 +649,7 @@ def _triage_case(
         row = cur.fetchone()
     if row is None:
         raise EvalError(f"eval harness stored no triage result for case {case.id}")
-    return {
+    payload = {
         "category": row["category"],
         "priority": row["priority"],
         "confidence": float(row["confidence"]),
@@ -593,6 +659,7 @@ def _triage_case(
         "trace": row["trace"],
         "usage": row["usage"],
     }
+    return payload
 
 
 def _offline_triage_turn(messages: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
