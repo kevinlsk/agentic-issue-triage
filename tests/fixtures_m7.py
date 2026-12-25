@@ -255,11 +255,39 @@ def converse_usage(
     return {"inputTokens": input_tokens, "outputTokens": output_tokens}
 
 
+def tool_use_block(
+    name: str,
+    arguments: Mapping[str, Any],
+    *,
+    tool_use_id: str,
+) -> dict[str, Any]:
+    return {
+        "toolUse": {
+            "toolUseId": tool_use_id,
+            "name": name,
+            "input": dict(arguments),
+        }
+    }
+
+
 def tool_use_turn(
     name: str,
     arguments: Mapping[str, Any],
     *,
     tool_use_id: str = "tool-1",
+    input_tokens: int = 10,
+    output_tokens: int = 5,
+) -> dict[str, Any]:
+    return parallel_tool_use_turn(
+        [(name, arguments, tool_use_id)],
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+    )
+
+
+def parallel_tool_use_turn(
+    calls: Sequence[tuple[str, Mapping[str, Any], str]],
+    *,
     input_tokens: int = 10,
     output_tokens: int = 5,
 ) -> dict[str, Any]:
@@ -269,13 +297,8 @@ def tool_use_turn(
             "message": {
                 "role": "assistant",
                 "content": [
-                    {
-                        "toolUse": {
-                            "toolUseId": tool_use_id,
-                            "name": name,
-                            "input": dict(arguments),
-                        }
-                    }
+                    tool_use_block(name, arguments, tool_use_id=tool_use_id)
+                    for name, arguments, tool_use_id in calls
                 ],
             }
         },

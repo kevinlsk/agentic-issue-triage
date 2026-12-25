@@ -178,6 +178,7 @@ def run_triage_loop(
         if tool_uses:
             tool_rounds += 1
             messages.append(assistant_message(response))
+            tool_result_blocks: list[dict[str, Any]] = []
             for tool_use in tool_uses:
                 tool_message, hits = _execute_tool(
                     conn,
@@ -187,7 +188,12 @@ def run_triage_loop(
                 )
                 for hit in hits:
                     observed_hits[str(hit["id"])] = hit
-                messages.append(tool_message)
+                content = tool_message.get("content")
+                if isinstance(content, list):
+                    for block in content:
+                        if isinstance(block, dict):
+                            tool_result_blocks.append(block)
+            messages.append({"role": "user", "content": tool_result_blocks})
             if tool_rounds >= MAX_TOOL_ROUNDS:
                 return fallback_result(
                     trace=trace,

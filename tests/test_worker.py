@@ -27,6 +27,7 @@ from fixtures_m7 import (
     final_json_from_tools,
     hits_from_messages,
     insert_existing_triage_result,
+    parallel_tool_use_turn,
     run_worker,
     seed_matching_corpus,
     stored_payload,
@@ -159,6 +160,42 @@ def test_tools_are_invoked_with_the_models_arguments_and_results_are_fed_back(
     assert int(document_count[0]) == 1
     assert issue_count is not None
     assert int(issue_count[0]) == 1
+
+
+def test_parallel_tool_results_are_sent_in_one_user_message(
+    worker_conn: Connection,
+) -> None:
+    seed_matching_corpus(worker_conn)
+    worker_conn.commit()
+    submit_pending_ticket(worker_conn, idempotency_key="parallel-tools")
+    llm = FakeTriageLLMProvider(
+        [
+            parallel_tool_use_turn(
+                [
+                    ("search_docs", {"query_text": "BaseModel extra"}, "docs-1"),
+                    (
+                        "search_similar_issues",
+                        {"query_text": "json schema extra fields"},
+                        "issues-1",
+                    ),
+                ]
+            ),
+            final_json_from_tools(),
+        ]
+    )
+    run_worker(worker_conn, llm)
+    assert len(llm.calls) >= 2
+    follow_up = llm.calls[1]["messages"]
+    roles = [message["role"] for message in follow_up]
+    assert roles == ["user", "assistant", "user"]
+    trailing = follow_up[-1]
+    assert trailing["role"] == "user"
+    tool_results = [
+        block["toolResult"]
+        for block in trailing["content"]
+        if isinstance(block, dict) and "toolResult" in block
+    ]
+    assert [item["toolUseId"] for item in tool_results] == ["docs-1", "issues-1"]
 
 
 def test_an_unknown_tool_name_returns_a_structured_tool_error_and_does_not_crash(
