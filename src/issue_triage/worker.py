@@ -27,9 +27,19 @@ from issue_triage.llm import (
     TransientLLMError,
     TriageLLMProvider,
 )
+from issue_triage.pricing import estimate_cost_usd
 from issue_triage.queue import Job, QueueError, claim_jobs, complete_job, fail_job
 from issue_triage.search import hybrid_search
 from issue_triage.settings import Settings
+from issue_triage.telemetry import (
+    mark_span_error,
+    record_job_failed,
+    record_jobs_claimed,
+    record_llm_error,
+    record_llm_tokens,
+    setup_telemetry,
+    start_span,
+)
 from issue_triage.triage import (
     TriageSchemaError,
     assistant_message,
@@ -64,30 +74,41 @@ def poll_once(
     llm: TriageLLMProvider,
     embeddings: EmbeddingProvider,
 ) -> Job | None:
-    claimed = claim_jobs(conn, worker_id=worker_id, batch_size=1)
-    conn.commit()
-    if not claimed:
-        return None
-    job = claimed[0]
-    try:
-        result = run_triage_loop(conn, job, llm=llm, embeddings=embeddings)
-        persist_owned_result(
-            conn,
-            job_id=job.id,
-            worker_id=worker_id,
-            ticket_id=job.ticket_id,
-            result=result,
-        )
+    setup_telemetry()
+    with start_span("triage.worker.process") as process_span:
+        with start_span("triage.queue.claim"):
+            claimed = claim_jobs(conn, worker_id=worker_id, batch_size=1)
         conn.commit()
-    except TransientLLMError as exc:
-        conn.rollback()
-        _fail_claimed_job(conn, job, worker_id, str(exc))
-    except OperationalError as exc:
-        conn.rollback()
-        _fail_claimed_job(conn, job, worker_id, str(exc))
-    except QueueError:
-        conn.rollback()
-    return job
+        if not claimed:
+            return None
+        job = claimed[0]
+        process_span.set_attribute("job.id", str(job.id))
+        process_span.set_attribute("ticket.id", str(job.ticket_id))
+        record_jobs_claimed()
+        try:
+            result = run_triage_loop(conn, job, llm=llm, embeddings=embeddings)
+            persist_owned_result(
+                conn,
+                job_id=job.id,
+                worker_id=worker_id,
+                ticket_id=job.ticket_id,
+                result=result,
+            )
+            conn.commit()
+        except TransientLLMError as exc:
+            mark_span_error(process_span, exc)
+            record_llm_error()
+            record_job_failed()
+            conn.rollback()
+            _fail_claimed_job(conn, job, worker_id, str(exc))
+        except OperationalError as exc:
+            mark_span_error(process_span, exc)
+            record_job_failed()
+            conn.rollback()
+            _fail_claimed_job(conn, job, worker_id, str(exc))
+        except QueueError:
+            conn.rollback()
+        return job
 
 
 def persist_owned_result(
@@ -143,7 +164,8 @@ def persist_owned_result(
                 Jsonb(result["usage"]),
             ),
         )
-    complete_job(conn, job_id, worker_id)
+    with start_span("triage.queue.complete"):
+        complete_job(conn, job_id, worker_id)
     return True
 
 
@@ -177,14 +199,24 @@ def run_triage_loop(
     parse_attempts = 0
     while True:
         started = time.perf_counter()
-        try:
-            response = llm.converse(messages=messages, tools=TOOL_DEFINITIONS)
-        except TransientLLMError:
-            raise
+        with start_span("triage.llm.converse", {"llm.model": llm.model_id}) as llm_span:
+            try:
+                response = llm.converse(messages=messages, tools=TOOL_DEFINITIONS)
+            except TransientLLMError:
+                record_llm_error()
+                raise
+            call_input, call_output = extract_usage(response)
+            input_tokens += call_input
+            output_tokens += call_output
+            record_llm_tokens(call_input + call_output)
+            llm_span.set_attribute("llm.input_tokens", input_tokens)
+            llm_span.set_attribute("llm.output_tokens", output_tokens)
+            llm_span.set_attribute(
+                "llm.estimated_cost_usd",
+                estimate_cost_usd(llm.model_id, input_tokens, output_tokens),
+            )
+            llm_span.set_attribute("retrieval.hit_count", len(observed_hits))
         duration_ms = int((time.perf_counter() - started) * 1000)
-        call_input, call_output = extract_usage(response)
-        input_tokens += call_input
-        output_tokens += call_output
         trace.append(
             {
                 "name": "llm",
@@ -276,6 +308,7 @@ def run_worker_forever(
 
 
 def main() -> None:
+    setup_telemetry()
     settings = Settings()
     worker_id = os.environ.get("WORKER_ID", "issue-triage-worker")
     region = os.environ.get("AWS_REGION", "us-east-1")
@@ -365,12 +398,13 @@ def _execute_tool(
     arguments = {**arguments, "query_text": query_text}
     table, source_type = TOOL_TABLES[name]
     query_embedding = embeddings.embed([query_text])[0]
-    hits = hybrid_search(
-        conn,
-        table=table,
-        query_text=query_text,
-        query_embedding=query_embedding,
-    )
+    with start_span(f"triage.tool.{name}"):
+        hits = hybrid_search(
+            conn,
+            table=table,
+            query_text=query_text,
+            query_embedding=query_embedding,
+        )
     payloads = [hit_payload(hit, source_type) for hit in hits]
     duration_ms = int((time.perf_counter() - started) * 1000)
     trace.append(
