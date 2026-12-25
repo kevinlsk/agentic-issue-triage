@@ -68,3 +68,71 @@ def test_tf_url_string_is_allowed_and_comments_fail() -> None:
     assert linter.check_text_source("main.tf", slash_comment) == [
         "main.tf:2: comment is not allowed"
     ]
+
+
+def test_sql_dash_dash_comments_and_quoted_dashes() -> None:
+    linter = load_linter()
+    assert linter.check_text_source("query.sql", "SELECT '--';\n") == []
+    assert linter.check_text_source("query.sql", "SELECT 1; -- hidden\n") == [
+        "query.sql:1: comment is not allowed"
+    ]
+    assert linter.check_text_source("query.sql", "SELECT 1; /* hidden */\n") == [
+        "query.sql:1: comment is not allowed"
+    ]
+
+
+def test_unquoted_urls_are_not_slash_comments() -> None:
+    linter = load_linter()
+    assert linter.check_text_source("config.yml", "url: https://example.com\n") == []
+    assert linter.check_text_source("config.yaml", "url: http://example.com\n") == []
+    assert linter.check_text_source("run.sh", "curl https://example.com\n") == []
+    assert linter.check_text_source("main.tf", "homepage = https://example.com\n") == []
+    assert linter.check_text_source(
+        "db.tf",
+        "url = postgresql://triage:triage@localhost:5432/triage\n",
+    ) == []
+    assert linter.check_text_source("config.yml", "url: https://example.com # hidden\n") == [
+        "config.yml:1: comment is not allowed"
+    ]
+
+
+def test_yaml_apostrophe_does_not_swallow_later_comment() -> None:
+    linter = load_linter()
+    source = "note: it's fine\n# real comment\n"
+    assert linter.check_text_source("notes.yml", source) == [
+        "notes.yml:2: comment is not allowed"
+    ]
+    quoted = "note: 'it''s fine'\n"
+    assert linter.check_text_source("notes.yml", quoted) == []
+
+
+def test_shell_length_expansions_are_not_comments() -> None:
+    linter = load_linter()
+    assert linter.check_text_source("run.sh", "echo ${#PATH}\n") == []
+    assert linter.check_text_source("run.sh", "x=$#\n") == []
+    assert linter.check_text_source("run.sh", "echo hi # comment\n") == [
+        "run.sh:1: comment is not allowed"
+    ]
+    assert linter.check_text_source("run.sh", "# comment\n") == [
+        "run.sh:1: comment is not allowed"
+    ]
+
+
+def test_text_targets_are_scanned_repo_wide() -> None:
+    linter = load_linter()
+    assert linter.is_text_target(Path(".github/workflows/ci.yml"))
+    assert linter.is_text_target(Path("scripts/tf-up.sh"))
+    assert linter.is_text_target(Path("alembic/versions/0001.sql"))
+    assert linter.is_text_target(Path("infra/main.tf"))
+    assert linter.is_text_target(Path("docker-compose.yml"))
+    skipped = [
+        Path("node_modules/pkg/index.yml"),
+        Path(".terraform/main.tf"),
+        Path(".venv/lib/hook.sh"),
+        Path("dist/config.yaml"),
+        Path("build/query.sql"),
+        Path(".git/hooks/pre-commit.sh"),
+    ]
+    for path in skipped:
+        assert not linter.is_text_target(path)
+        assert linter.should_skip(path)

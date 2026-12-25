@@ -10,9 +10,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_DIRS = ("src", "tests", "scripts", "alembic")
-TEXT_DIRS = ("infra", "alembic")
 TEXT_SUFFIXES = (".tf", ".tftest.hcl", ".tfvars", ".sql", ".yml", ".yaml", ".sh")
-SKIP_PARTS = {".git", ".venv", "__pycache__", ".mypy_cache", ".ruff_cache", ".pytest_cache"}
+SKIP_PARTS = {
+    ".git",
+    ".venv",
+    "node_modules",
+    ".terraform",
+    "__pycache__",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "dist",
+    "build",
+}
+YAML_QUOTE_PREFIXES = set(" \t\r\n:,[{")
+SHELL_COMMENT_PREFIXES = set(" \t\r\n;|&()")
 
 
 def format_finding(path: str, line: int, reason: str) -> str:
@@ -80,8 +92,82 @@ def check_python_source(path: str, source: str) -> list[str]:
     return findings
 
 
+def text_kind(path: str) -> str:
+    name = Path(path).name
+    if name.endswith((".tf", ".tftest.hcl", ".tfvars")):
+        return "tf"
+    if name.endswith(".sql"):
+        return "sql"
+    if name.endswith((".yml", ".yaml")):
+        return "yaml"
+    if name.endswith(".sh"):
+        return "sh"
+    return "tf"
+
+
+def previous_char(source: str, index: int) -> str:
+    if index <= 0:
+        return ""
+    return source[index - 1]
+
+
+def at_line_start(source: str, index: int) -> bool:
+    return index == 0 or source[index - 1] == "\n"
+
+
+def yaml_quote_can_open(source: str, index: int) -> bool:
+    if at_line_start(source, index):
+        return True
+    return previous_char(source, index) in YAML_QUOTE_PREFIXES
+
+
+def yaml_hash_is_comment(source: str, index: int) -> bool:
+    if at_line_start(source, index):
+        return True
+    return previous_char(source, index) in {" ", "\t", "\r"}
+
+
+def shell_hash_is_comment(source: str, index: int) -> bool:
+    if at_line_start(source, index):
+        return True
+    return previous_char(source, index) in SHELL_COMMENT_PREFIXES
+
+
+def slash_slash_is_comment(source: str, index: int) -> bool:
+    return previous_char(source, index) != ":"
+
+
+def skip_line_comment(source: str, index: int) -> int:
+    newline = source.find("\n", index)
+    if newline == -1:
+        return len(source)
+    return newline
+
+
+def skip_block_comment(source: str, index: int, line: int) -> tuple[int, int]:
+    end = source.find("*/", index + 2)
+    if end == -1:
+        return len(source), line + source[index:].count("\n")
+    return end + 2, line + source[index:end].count("\n")
+
+
+def quote_can_open(kind: str, source: str, index: int) -> bool:
+    if kind == "yaml":
+        return yaml_quote_can_open(source, index)
+    return True
+
+
+def hash_is_comment(kind: str, source: str, index: int) -> bool:
+    if kind == "yaml":
+        return yaml_hash_is_comment(source, index)
+    if kind == "sh":
+        return shell_hash_is_comment(source, index)
+    return kind == "tf"
+
+
 def check_text_source(path: str, source: str) -> list[str]:
     findings: list[str] = []
+    kind = text_kind(path)
     index = 0
     line = 1
     length = len(source)
@@ -101,6 +187,8 @@ def check_text_source(path: str, source: str) -> list[str]:
         if char == "\n":
             line += 1
             escape = False
+            if kind == "yaml":
+                quote = None
             index += 1
             continue
         if quote is not None:
@@ -115,23 +203,25 @@ def check_text_source(path: str, source: str) -> list[str]:
                 quote = None
             index += 1
             continue
-        if char in {'"', "'"}:
+        if char in {'"', "'"} and quote_can_open(kind, source, index):
             quote = char
             index += 1
             continue
-        if char == "#" or (char == "/" and nxt in {"/", "*"}):
+        if char == "#" and hash_is_comment(kind, source, index):
             findings.append(format_finding(path, line, "comment is not allowed"))
-            if char == "/" and nxt == "*":
-                end = source.find("*/", index + 2)
-                if end == -1:
-                    break
-                line += source[index:end].count("\n")
-                index = end + 2
-                continue
-            newline = source.find("\n", index)
-            if newline == -1:
-                break
-            index = newline
+            index = skip_line_comment(source, index)
+            continue
+        if kind == "sql" and char == "-" and nxt == "-":
+            findings.append(format_finding(path, line, "comment is not allowed"))
+            index = skip_line_comment(source, index)
+            continue
+        if kind == "tf" and char == "/" and nxt == "/" and slash_slash_is_comment(source, index):
+            findings.append(format_finding(path, line, "comment is not allowed"))
+            index = skip_line_comment(source, index)
+            continue
+        if kind in {"tf", "sql"} and char == "/" and nxt == "*":
+            findings.append(format_finding(path, line, "comment is not allowed"))
+            index, line = skip_block_comment(source, index, line)
             continue
         index += 1
     return findings
@@ -141,18 +231,12 @@ def is_python_target(relative: Path) -> bool:
     return relative.suffix == ".py" and relative.parts[0] in PYTHON_DIRS
 
 
-def is_text_target(relative: Path) -> bool:
-    name = relative.name
-    matched_suffix = name.endswith(TEXT_SUFFIXES)
-    if not matched_suffix:
-        return False
-    if len(relative.parts) == 1:
-        return True
-    return relative.parts[0] in TEXT_DIRS
-
-
 def should_skip(path: Path) -> bool:
     return any(part in SKIP_PARTS for part in path.parts)
+
+
+def is_text_target(relative: Path) -> bool:
+    return (not should_skip(relative)) and relative.name.endswith(TEXT_SUFFIXES)
 
 
 def iter_candidate_files() -> list[Path]:
