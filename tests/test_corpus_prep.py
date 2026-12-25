@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import itertools
+
 import pytest
 
 from issue_triage.corpus.chunking import chunk_markdown
@@ -88,7 +90,7 @@ def test_long_markdown_section_splits_on_blank_lines_with_overlap() -> None:
     chunks = chunk_markdown("docs/long.md", text)
     assert len(chunks) >= 2
     assert all(len(chunk.content) <= MAX_CHUNK_CHARS for chunk in chunks)
-    for previous, current in zip(chunks, chunks[1:], strict=False):
+    for previous, current in itertools.pairwise(chunks):
         overlap = _prefix_suffix_overlap(previous.content, current.content)
         assert 0 < overlap <= CHUNK_OVERLAP
 

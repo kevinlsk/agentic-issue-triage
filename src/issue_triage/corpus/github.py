@@ -129,10 +129,8 @@ def _is_rate_limit(response: httpx.Response) -> bool:
     if response.status_code == 429:
         return True
     if response.status_code == 403:
-        remaining = response.headers.get("X-RateLimit-Remaining")
-        if remaining == "0":
-            return True
-        return False
+        remaining: str | None = response.headers.get("X-RateLimit-Remaining")
+        return remaining == "0"
     return False
 
 

@@ -47,11 +47,11 @@ def alembic_cfg() -> Config:
 
 
 @pytest.fixture(scope="session")
-def migrated_database(alembic_cfg: Config) -> Iterator[str]:
+def migrated_database(alembic_cfg: Config) -> str:
     url = database_url()
     _wait_for_postgres(url)
     command.upgrade(alembic_cfg, "head")
-    yield url
+    return url
 
 
 @pytest.fixture

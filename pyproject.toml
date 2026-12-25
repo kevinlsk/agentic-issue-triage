@@ -37,10 +37,10 @@ pythonpath = ["src"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "ERA", "RUF", "PT", "T20", "SIM"]
 
 [tool.mypy]
 python_version = "3.12"

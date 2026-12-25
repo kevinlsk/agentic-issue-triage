@@ -6,8 +6,8 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 | --- | --- | --- | --- | --- |
 | [M1 — Project Scaffold & Postgres Schema](#m1--project-scaffold--postgres-schema) | Complete ([PR #2](https://github.com/kevinlsk/agentic-issue-triage/pull/2)) | [`specs/m1-scaffold-and-schema.md`](specs/m1-scaffold-and-schema.md) | Schema & Migrations | — |
 | [M2 — Corpus Preparation & GitHub Source](#m2--corpus-preparation--github-source) | Complete ([PR #3](https://github.com/kevinlsk/agentic-issue-triage/pull/3)) | [`specs/m2-corpus-preparation-and-github-source.md`](specs/m2-corpus-preparation-and-github-source.md) | Label Taxonomy & Markdown Chunking; GitHub Corpus Fetcher | M1 |
-| [M3 — Embedding Providers](#m3--embedding-providers) | Planned | [`specs/m3-embedding-providers.md`](specs/m3-embedding-providers.md) | Embedding Providers | M1 |
-| [M4 — Ticket Queue (`SKIP LOCKED`)](#m4--ticket-queue-skip-locked) | Planned | [`specs/m4-ticket-queue.md`](specs/m4-ticket-queue.md) | `SELECT ... FOR UPDATE SKIP LOCKED` Ticket Queue | M1 |
+| [M3 — Embedding Providers](#m3--embedding-providers) | Complete ([PR #5](https://github.com/kevinlsk/agentic-issue-triage/pull/5)) | [`specs/m3-embedding-providers.md`](specs/m3-embedding-providers.md) | Embedding Providers | M1 |
+| [M4 — Ticket Queue (`SKIP LOCKED`)](#m4--ticket-queue-skip-locked) | Complete ([PR #6](https://github.com/kevinlsk/agentic-issue-triage/pull/6)) | [`specs/m4-ticket-queue.md`](specs/m4-ticket-queue.md) | `SELECT ... FOR UPDATE SKIP LOCKED` Ticket Queue | M1 |
 | [M5 — Idempotent Corpus Upsert](#m5--idempotent-corpus-upsert) | Planned | [`specs/m5-idempotent-corpus-upsert.md`](specs/m5-idempotent-corpus-upsert.md) | Idempotent Persistence | M2, M3 |
 | [M6 — Hybrid Search](#m6--hybrid-search) | Planned | [`specs/m6-hybrid-search.md`](specs/m6-hybrid-search.md) | `pgvector` HNSW + `tsvector` RRF Search & `JSONB` Filtering | M3, M5 |
 | [M7 — Structured Tool-Calling Bedrock Triage Worker](#m7--structured-tool-calling-bedrock-triage-worker) | Planned | [`specs/m7-bedrock-triage-worker.md`](specs/m7-bedrock-triage-worker.md) | Structured Tool-Calling Triage Worker | M4, M6, M9 |
@@ -15,7 +15,7 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 | [M9 — FastAPI Ticket Submission & Lookup API](#m9--fastapi-ticket-submission--lookup-api) | Planned | [`specs/m9-fastapi-ticket-api.md`](specs/m9-fastapi-ticket-api.md) | Ticket Submission & Lookup API | M4 |
 | [M10 — Golden Eval Dataset & Scorers](#m10--golden-eval-dataset--scorers) | Planned | [`specs/m10-golden-eval-dataset-and-scorers.md`](specs/m10-golden-eval-dataset-and-scorers.md) | Golden Dataset & Scorers | M7, M8 |
 | [M11 — OpenTelemetry Distributed Traces & Metrics](#m11--opentelemetry-distributed-traces--metrics) | Planned | [`specs/m11-opentelemetry-observability.md`](specs/m11-opentelemetry-observability.md) | Distributed Traces & Metrics | M8, M14 |
-| [M12 — Modular AWS Terraform Stack](#m12--modular-aws-terraform-stack) | Planned | [`specs/m12-modular-aws-terraform-stack.md`](specs/m12-modular-aws-terraform-stack.md) | Modular AWS Stack | M1 |
+| [M12 — Modular AWS Terraform Stack](#m12--modular-aws-terraform-stack) | Complete ([PR #7](https://github.com/kevinlsk/agentic-issue-triage/pull/7)) | [`specs/m12-modular-aws-terraform-stack.md`](specs/m12-modular-aws-terraform-stack.md) | Modular AWS Stack | M1 |
 | [M13 — Next.js Ticket Submission & Live Trace View](#m13--nextjs-ticket-submission--live-trace-view) | Planned | [`specs/m13-nextjs-ticket-and-trace-ui.md`](specs/m13-nextjs-ticket-and-trace-ui.md) | Ticket Submission & Live Trace/Citation View | M7, M9 |
 | [M14 — FastAPI Health & Validation Error Contracts](#m14--fastapi-health--validation-error-contracts) | Planned | [`specs/m14-fastapi-health-and-errors.md`](specs/m14-fastapi-health-and-errors.md) | Health & Validation Error Contracts | M9 |
 | [M15 — Reproducible Query Benchmarks](#m15--reproducible-query-benchmarks) | Planned | [`specs/m15-query-benchmarks.md`](specs/m15-query-benchmarks.md) | Reproducible `EXPLAIN (ANALYZE, BUFFERS)` Benchmarks | M4, M6 |
@@ -25,7 +25,7 @@ Eighteen milestones, each with exactly one feature, one behaviour spec, and one 
 
 ## Dependency Timeline
 
-Each bar is one milestone (`1d`). `after` lists match the `Depends on` column 1:1. Red (`crit`) is the remaining longest path **M3 → M5 → M6 → M7 → M8 → M10 → M17 → M18** (M1 → M2 → M5 → … is the same length; M1 and M2 are already done).
+Each bar is one milestone (`1d`). `after` lists match the `Depends on` column 1:1. Red (`crit`) is the remaining longest path **M5 → M6 → M7 → M8 → M10 → M17 → M18** (M1, M2, M3, M4, and M12 are already done).
 
 ```mermaid
 gantt
@@ -37,16 +37,17 @@ gantt
     section Completed
     M1 Project Scaffold and Schema           :done, m1, 2026-01-01, 1d
     M2 Corpus Prep and GitHub Source         :done, m2, after m1, 1d
+    M3 Embedding Providers                   :done, m3, after m1, 1d
+    M4 Ticket Queue SKIP LOCKED              :done, m4, after m1, 1d
+    M12 Modular AWS Stack                    :done, m12, after m1, 1d
 
     section Core Search and Triage
-    M3 Embedding Providers                   :crit, m3, after m1, 1d
     M5 Idempotent Corpus Upsert              :crit, m5, after m2 m3, 1d
     M6 Hybrid Search                         :crit, m6, after m3 m5, 1d
     M7 Bedrock Triage Worker                 :crit, m7, after m4 m6 m9, 1d
     M8 Guardrails and Escalation             :crit, m8, after m7, 1d
 
     section API and Observability
-    M4 Ticket Queue SKIP LOCKED              :m4, after m1, 1d
     M9 FastAPI Ticket API                    :m9, after m4, 1d
     M14 Health and Validation Errors         :m14, after m9, 1d
     M11 OpenTelemetry Traces and Metrics     :m11, after m8 m14, 1d
@@ -61,7 +62,6 @@ gantt
     M17 Eval CI Regression Gate              :crit, m17, after m10, 1d
 
     section AWS Terraform
-    M12 Modular AWS Stack                    :m12, after m1, 1d
     M16 Terraform Tests and Lifecycle        :m16, after m12, 1d
 ```
 
@@ -76,7 +76,7 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 - Owned paths and any allowed edits to a predecessor file (`worker.py`, `api/app.py`, `api/tickets.py`) are listed in that spec's Technical Constraints. Sequential waves may edit a predecessor file; same-wave PRs may not.
 
 - **Wave 0:** M1, M2 (complete).
-- **Wave 1:** M3, M4, M12.
+- **Wave 1:** M3, M4, M12 (complete).
 - **Wave 2:** M5 (after M3), M9 (after M4).
 - **Wave 3:** M6 (after M3+M5).
 - **Wave 4:** M7 (after M4+M6+M9), M15 (after M4+M6).
@@ -100,13 +100,13 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 
 ## M3 — Embedding Providers
 
-*Planned. Spec: [`specs/m3-embedding-providers.md`](specs/m3-embedding-providers.md). Depends on: M1. Owns: `src/issue_triage/embeddings.py`, `tests/test_embeddings.py`, `tests/fixtures_m3.py`.*
+*Complete ([PR #5](https://github.com/kevinlsk/agentic-issue-triage/pull/5)). Spec: [`specs/m3-embedding-providers.md`](specs/m3-embedding-providers.md). Depends on: M1. Owns: `src/issue_triage/embeddings.py`, `tests/test_embeddings.py`, `tests/fixtures_m3.py`.*
 
 1. **Embedding Providers** — AWS Bedrock Titan v2 adapter plus an offline deterministic provider for tests.
 
 ## M4 — Ticket Queue (`SKIP LOCKED`)
 
-*Planned. Spec: [`specs/m4-ticket-queue.md`](specs/m4-ticket-queue.md). Depends on: M1. Owns: `src/issue_triage/queue.py`, `tests/test_queue.py`, `tests/fixtures_m4.py`.*
+*Complete ([PR #6](https://github.com/kevinlsk/agentic-issue-triage/pull/6)). Spec: [`specs/m4-ticket-queue.md`](specs/m4-ticket-queue.md). Depends on: M1. Owns: `src/issue_triage/queue.py`, `tests/test_queue.py`, `tests/fixtures_m4.py`.*
 
 1. **`SELECT ... FOR UPDATE SKIP LOCKED` Ticket Queue** — Idempotent ticket submit, concurrent claim, retries, dead-lettering, and stale `in_progress` lease reclaim.
 
@@ -154,7 +154,7 @@ Same-wave milestones have no DAG edge between them and **must not edit the same 
 
 ## M12 — Modular AWS Terraform Stack
 
-*Planned. Spec: [`specs/m12-modular-aws-terraform-stack.md`](specs/m12-modular-aws-terraform-stack.md). Depends on: M1. Owns: `infra/modules/{network,database,compute,observability}/`, `infra/*.tf` (not `infra/tests/`). No SQS, no S3.*
+*Complete ([PR #7](https://github.com/kevinlsk/agentic-issue-triage/pull/7)). Spec: [`specs/m12-modular-aws-terraform-stack.md`](specs/m12-modular-aws-terraform-stack.md). Depends on: M1. Owns: `infra/modules/{network,database,compute,observability}/`, `infra/*.tf` (not `infra/tests/`). No SQS, no S3.*
 
 1. **Modular AWS Stack** — VPC, encrypted private RDS PostgreSQL 16, ECS Fargate API + worker, least-privilege Bedrock IAM, Secrets Manager, CloudWatch / OTLP. Job queue remains Postgres `SKIP LOCKED` (M4), not SQS.
 
