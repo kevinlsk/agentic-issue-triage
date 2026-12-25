@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 from issue_triage.db import sqlalchemy_url
 from issue_triage.embeddings import DeterministicEmbeddingProvider
 from issue_triage.queue import (
+    CLAIM_CANDIDATE_IDS_SQL,
     CLAIM_CANDIDATES_SQL,
     DEFAULT_CLAIM_TIMEOUT_SECONDS,
     submit_ticket,
@@ -289,16 +290,24 @@ def explain_hybrid_search(conn: Connection) -> str:
 
 
 def explain_claim_query(conn: Connection) -> str:
-    return explain_query(
+    excluded: list[Any] = []
+    candidate_params = (
+        excluded,
+        CLAIM_BATCH_SIZE,
+        DEFAULT_CLAIM_TIMEOUT_SECONDS,
+        excluded,
+        CLAIM_BATCH_SIZE,
+        CLAIM_BATCH_SIZE,
+    )
+    candidate_plan = explain_query(conn, CLAIM_CANDIDATE_IDS_SQL, candidate_params)
+    candidate_rows = conn.execute(CLAIM_CANDIDATE_IDS_SQL, candidate_params).fetchall()
+    candidate_ids = [row[0] for row in candidate_rows]
+    lock_plan = explain_query(
         conn,
         CLAIM_CANDIDATES_SQL,
-        (
-            CLAIM_BATCH_SIZE,
-            DEFAULT_CLAIM_TIMEOUT_SECONDS,
-            CLAIM_BATCH_SIZE,
-            CLAIM_BATCH_SIZE,
-        ),
+        (candidate_ids, DEFAULT_CLAIM_TIMEOUT_SECONDS),
     )
+    return f"{candidate_plan}\n{lock_plan}"
 
 
 def collect_plans(conn: Connection, *, disable_seqscan: bool) -> tuple[str, str]:

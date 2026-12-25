@@ -10,35 +10,54 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 DEFAULT_CLAIM_TIMEOUT_SECONDS = 300
-CLAIM_CANDIDATES_SQL = """
+CLAIM_CANDIDATE_IDS_SQL = """
 WITH pending AS (
-    SELECT *
+    SELECT id, available_at, created_at
     FROM triage_jobs
     WHERE status IN ('pending', 'failed')
       AND available_at <= now()
       AND retry_count < max_retries
+      AND NOT (id = ANY(%s::uuid[]))
     ORDER BY available_at ASC, created_at ASC
     LIMIT %s
-    FOR UPDATE SKIP LOCKED
 ),
 stale AS (
-    SELECT *
+    SELECT id, available_at, created_at
     FROM triage_jobs
     WHERE status = 'in_progress'
       AND claimed_at IS NOT NULL
       AND claimed_at <= now() - make_interval(secs => %s)
+      AND NOT (id = ANY(%s::uuid[]))
     ORDER BY available_at ASC, created_at ASC
     LIMIT %s
-    FOR UPDATE SKIP LOCKED
 )
-SELECT *
+SELECT id
 FROM (
-    SELECT * FROM pending
+    SELECT id, available_at, created_at FROM pending
     UNION ALL
-    SELECT * FROM stale
+    SELECT id, available_at, created_at FROM stale
 ) AS candidates
 ORDER BY available_at ASC, created_at ASC
 LIMIT %s
+"""
+CLAIM_CANDIDATES_SQL = """
+SELECT *
+FROM triage_jobs
+WHERE id = ANY(%s::uuid[])
+  AND (
+        (
+            status IN ('pending', 'failed')
+            AND available_at <= now()
+            AND retry_count < max_retries
+        )
+        OR (
+            status = 'in_progress'
+            AND claimed_at IS NOT NULL
+            AND claimed_at <= now() - make_interval(secs => %s)
+        )
+      )
+ORDER BY available_at ASC, created_at ASC
+FOR UPDATE SKIP LOCKED
 """
 
 SubmitOutcome = Literal["created", "replayed", "conflict"]
@@ -147,56 +166,76 @@ def claim_jobs(
     if batch_size < 1:
         raise QueueError("batch_size must be at least 1")
     claimed: list[Job] = []
+    excluded: list[UUID] = []
+    slots_used = 0
     with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(
-            CLAIM_CANDIDATES_SQL,
-            (batch_size, claim_timeout_seconds, batch_size, batch_size),
-        )
-        rows = cur.fetchall()
-        for row in rows:
-            if row["status"] == "in_progress":
-                if row["retry_count"] >= row["max_retries"]:
+        while slots_used < batch_size:
+            remaining = batch_size - slots_used
+            cur.execute(
+                CLAIM_CANDIDATE_IDS_SQL,
+                (
+                    excluded,
+                    remaining,
+                    claim_timeout_seconds,
+                    excluded,
+                    remaining,
+                    remaining,
+                ),
+            )
+            candidate_ids = [row["id"] for row in cur.fetchall()]
+            if not candidate_ids:
+                break
+            excluded.extend(candidate_ids)
+            cur.execute(
+                CLAIM_CANDIDATES_SQL,
+                (candidate_ids, claim_timeout_seconds),
+            )
+            rows = cur.fetchall()
+            for row in rows:
+                slots_used += 1
+                if row["status"] == "in_progress":
+                    if row["retry_count"] >= row["max_retries"]:
+                        cur.execute(
+                            """
+                            UPDATE triage_jobs
+                            SET status = 'dead_letter',
+                                updated_at = now()
+                            WHERE id = %s
+                            RETURNING *
+                            """,
+                            (row["id"],),
+                        )
+                        continue
                     cur.execute(
                         """
                         UPDATE triage_jobs
-                        SET status = 'dead_letter',
+                        SET status = 'in_progress',
+                            retry_count = retry_count + 1,
+                            claimed_at = now(),
+                            claimed_by = %s,
                             updated_at = now()
                         WHERE id = %s
                         RETURNING *
                         """,
-                        (row["id"],),
+                        (worker_id, row["id"]),
                     )
-                    continue
-                cur.execute(
-                    """
-                    UPDATE triage_jobs
-                    SET status = 'in_progress',
-                        retry_count = retry_count + 1,
-                        claimed_at = now(),
-                        claimed_by = %s,
-                        updated_at = now()
-                    WHERE id = %s
-                    RETURNING *
-                    """,
-                    (worker_id, row["id"]),
-                )
-            else:
-                cur.execute(
-                    """
-                    UPDATE triage_jobs
-                    SET status = 'in_progress',
-                        claimed_at = now(),
-                        claimed_by = %s,
-                        updated_at = now()
-                    WHERE id = %s
-                    RETURNING *
-                    """,
-                    (worker_id, row["id"]),
-                )
-            updated = cur.fetchone()
-            if updated is None:
-                raise QueueError("claimed job disappeared")
-            claimed.append(_job_from_row(updated))
+                else:
+                    cur.execute(
+                        """
+                        UPDATE triage_jobs
+                        SET status = 'in_progress',
+                            claimed_at = now(),
+                            claimed_by = %s,
+                            updated_at = now()
+                        WHERE id = %s
+                        RETURNING *
+                        """,
+                        (worker_id, row["id"]),
+                    )
+                updated = cur.fetchone()
+                if updated is None:
+                    raise QueueError("claimed job disappeared")
+                claimed.append(_job_from_row(updated))
     return claimed
 
 
