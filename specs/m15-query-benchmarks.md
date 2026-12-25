@@ -37,7 +37,7 @@
 - Given no CLI overrides other than the required safety flags
 - When the benchmark command is run against the isolated URL
 - Then it seeds 500 issues, 200 document chunks, and 100 jobs with seed `42`
-- And embeddings come from `DeterministicEmbeddingProvider` (no AWS calls)
+- And embeddings come from the embedding model (no AWS calls)
 
 **Scenario: Truncate against the default DATABASE_URL is refused without --confirm-truncate**
 - Given `DATABASE_URL` points at a migrated database that already has rows

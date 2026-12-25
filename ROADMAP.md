@@ -1,5 +1,7 @@
 # Roadmap
 
+Domain vocabulary for these milestones and their behaviour specs is defined in [`GLOSSARY.md`](GLOSSARY.md).
+
 Eighteen milestones, each with exactly one feature, one behaviour spec, and one pull request. Edges in the table are a dependency DAG: a milestone may start once every `Depends on` predecessor is merged. Independent milestones with disjoint owned paths may run in the same wave.
 
 | Milestone | Status | Spec | Feature | Depends on |

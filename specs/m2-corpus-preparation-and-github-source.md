@@ -41,12 +41,12 @@
 | `"   \n\t  "` | `""` |
 
 **Scenario: Markdown heading split and title extraction**
-- Given a Markdown file with a top-level `# Title` and multiple `##` / `###` sections
+- Given a Markdown document with a top-level `# Title` and multiple `##` / `###` sections
 - When chunked
 - Then every chunk uses the `#` heading text as `title`, sections split at level 2–6 headings, and `chunk_index` increments sequentially from `0`
 
-**Scenario: Markdown file with no top-level heading falls back to file stem**
-- Given a Markdown file at `docs/concepts/validators.md` with no `# ` heading
+**Scenario: Markdown document with no top-level heading falls back to file stem**
+- Given a Markdown document at `docs/concepts/validators.md` with no `# ` heading
 - When chunked
 - Then chunks use `"validators"` as `title`
 
@@ -61,7 +61,7 @@
 - Then it is split into chunks each at most 1,500 characters with 120-character overlap without dropping text or hanging
 
 **Scenario: Empty or whitespace-only Markdown produces no chunks**
-- Given a Markdown file containing only whitespace or empty sections
+- Given a Markdown document containing only whitespace or empty sections
 - When chunked
 - Then an empty list of chunks is returned
 
@@ -69,7 +69,7 @@
 
 **Scenario: Fixture corpus loads issues and nested Markdown offline**
 - Given a fixture directory containing `issues.json` (including an issue with `body: null`) and nested `docs/**/*.md` files
-- When read via `FixtureCorpusSource`
+- When the fixture corpus source is read
 - Then all issues (with `body: null` normalised to `""`) and all `.md` files are yielded with zero HTTP requests
 
 **Scenario: Fixture corpus with missing or empty docs directory yields no docs**
@@ -83,13 +83,13 @@
 - Then all pages are followed, pull requests are discarded, and `body: null` is normalised to `""`
 
 **Scenario: GitHub source recursively fetches nested Markdown docs only**
-- Given a mocked GitHub `/contents/docs` tree with nested directories, `.md` files, and non-`.md` files (plus an empty subdirectory)
+- Given a GitHub `/contents/docs` tree with nested directories, `.md` files, and non-`.md` files (plus an empty subdirectory)
 - When `markdown_documents()` is iterated
 - Then only `.md` files are downloaded and yielded with their repository-relative `source_path`
 
 **Scenario Outline: GitHub source retries rate-limit responses via injectable sleeper**
 - Given a first GitHub response with `<status>` and `<headers>` followed by a `200` response
-- When fetched via `GithubCorpusSource` with an injectable sleeper and clock
+- When the GitHub corpus source fetches with an injectable sleeper and clock
 - Then the sleeper is called with `<expected_sleep>` seconds and the request succeeds on retry
 
 | status | headers | expected_sleep |
@@ -99,10 +99,10 @@
 
 **Scenario: GitHub source raises after 5 consecutive rate-limit responses**
 - Given GitHub always responds with HTTP `429` and `Retry-After: 0`
-- When fetched via `GithubCorpusSource`
+- When the GitHub corpus source fetches
 - Then an error is raised after 5 attempts
 
 **Scenario: GitHub source fails immediately on non-rate-limit errors**
 - Given GitHub responds with HTTP `403` (without `X-RateLimit-Remaining: 0`), `404`, or `500`
-- When fetched via `GithubCorpusSource`
+- When the GitHub corpus source fetches
 - Then an error is raised on the first attempt without sleeping or retrying

@@ -37,12 +37,12 @@
 - Then no ingress rule has `cidr_blocks` containing `0.0.0.0/0` on `5432`
 - And ingress is sourced from the compute / worker security group (or equivalent SG id reference)
 
-**Scenario: ECS Fargate runs an API service and a worker task**
+**Scenario: ECS Fargate runs an API service and a triage worker task**
 - Given the `compute` module plan
 - When ECS resources are inspected
 - Then an ECS cluster exists
 - And a Fargate service runs the API task definition
-- And a worker task definition (service) runs the triage worker (`python -m issue_triage worker`)
+- And a triage worker task definition (service) runs the triage worker (`python -m issue_triage worker`)
 - And tasks are not assigned public IPs (`assign_public_ip=false`) unless attached through an ALB in public subnets
 - And neither task definition references an SQS queue URL (jobs are claimed from Postgres)
 

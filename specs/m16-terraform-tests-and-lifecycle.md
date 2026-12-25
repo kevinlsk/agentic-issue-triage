@@ -26,7 +26,7 @@
 
 **Scenario: up script applies the stack with local demo state**
 - Given `scripts/tf-up.sh` (or `make infra-up`) documented in `infra/README.md`
-- When the script is inspected and dry-run (`terraform plan` path) is executed with mocks where live apply is not required
+- When the script is inspected and dry-run (`terraform plan` path) is executed offline without a live AWS apply
 - Then it runs `terraform init` and `terraform apply` against local state
 - And it passes `-var demo_mode=true` (or equivalent) so RDS `deletion_protection` is false and `skip_final_snapshot` is true
 - And it does not require a pre-existing remote backend for demo mode

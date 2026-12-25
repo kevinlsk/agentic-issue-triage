@@ -5,77 +5,77 @@
 - Titan Text Embeddings V2 model id is `amazon.titan-embed-text-v2:0` unless overridden. Runtime Bedrock calls are out of scope for the pytest suite.
 - Tests run 100% offline (no PostgreSQL required). Scenario names map 1:1 to pytest cases. Zero comments and zero docstrings in code.
 
-## Feature: Embedding Providers
+## Feature: Embedding Model
 
-**Scenario: Deterministic embeddings are 1024-dimensional unit vectors**
-- Given a `DeterministicEmbeddingProvider` with the default dimension
+**Scenario: Embedding model vectors are 1024-dimensional unit vectors**
+- Given an embedding model with the default dimension
 - When `embed` is called with one or more non-empty texts
 - Then every returned vector has length `1024` and L2 norm `1.0` within `1e-6`
-- And the provider's `dimensions` attribute is `1024`
+- And the embedding model's `dimensions` attribute is `1024`
 
 **Scenario: The same text always embeds to the same vector**
-- Given a `DeterministicEmbeddingProvider`
-- When `embed(["json schema generation"])` is called twice, including on a newly constructed provider instance
+- Given an embedding model
+- When `embed(["json schema generation"])` is called twice, including on a newly constructed embedding model instance
 - Then the two vectors are element-wise equal
 - And the process RNG is not consulted
 
 **Scenario: Overlapping tokens score higher cosine similarity than disjoint tokens**
-- Given a `DeterministicEmbeddingProvider`
+- Given an embedding model
 - When cosine similarity is computed between `"json schema generation"` and `"schema json"`, and between `"json schema generation"` and `"mypy plugin crash"`
 - Then the overlapping-token pair scores strictly higher than the disjoint-token pair
 - And a vector's cosine similarity with itself is `1.0` within `1e-6`
 
 **Scenario: An empty string still returns a unit vector**
-- Given a `DeterministicEmbeddingProvider`
+- Given an embedding model
 - When `embed([""])` is called
 - Then the result is a single vector of length `1024` with L2 norm `1.0` within `1e-6`
 
 **Scenario: Batch embeddings preserve input order**
-- Given a `DeterministicEmbeddingProvider` and texts `["alpha", "beta", "gamma"]`
+- Given an embedding model and texts `["alpha", "beta", "gamma"]`
 - When `embed` is called with that list
 - Then the result has length `3`
 - And result `i` equals `embed([texts[i]])[0]` for every index
 
 **Scenario: An empty batch returns an empty list**
-- Given a `DeterministicEmbeddingProvider`
+- Given an embedding model
 - When `embed([])` is called
 - Then the result is `[]`
 - And no vector of the configured dimension is produced
 
 **Scenario: Bedrock Titan v2 request payload and response parsing**
-- Given a `BedrockEmbeddingProvider` constructed with an injected client and default model id `amazon.titan-embed-text-v2:0`
-- And the client is scripted to return JSON `{"embedding": <1024 floats>, "inputTextTokenCount": 4}` for `invoke_model`
+- Given a Bedrock embedding model constructed with an injected client and default model id `amazon.titan-embed-text-v2:0`
+- And the client returns JSON `{"embedding": <1024 floats>, "inputTextTokenCount": 4}` for `invoke_model`
 - When `embed(["hello titan"])` is called
 - Then the client is invoked once with `modelId="amazon.titan-embed-text-v2:0"`
-- And the request body JSON contains `inputText="hello titan"`, `dimensions` equal to the provider dimension, and `normalize: true`
-- And the returned vector equals the scripted `embedding` list
+- And the request body JSON contains `inputText="hello titan"`, `dimensions` equal to the embedding model dimension, and `normalize: true`
+- And the returned vector equals the configured `embedding` list
 
 **Scenario: Bedrock batch invokes once per text in order**
-- Given a `BedrockEmbeddingProvider` with an injected client scripted to return a distinct 1024-d embedding per call
+- Given a Bedrock embedding model with an injected client that returns a distinct 1024-d embedding per call
 - When `embed(["first", "second"])` is called
 - Then `invoke_model` is called twice, first with `inputText="first"` and then with `inputText="second"`
 - And the returned list is those two embeddings in that order
 
 **Scenario: Bedrock dimension mismatch is a domain error**
-- Given a `BedrockEmbeddingProvider` with `dimensions=1024`
+- Given a Bedrock embedding model with `dimensions=1024`
 - And the injected client returns an embedding whose length is not `1024` (for example `512`)
 - When `embed(["x"])` is called
 - Then a clear domain error is raised (not a raw `KeyError` or `IndexError`)
 - And the vector is neither padded nor truncated
 
 **Scenario: Bedrock empty batch makes zero client calls**
-- Given a `BedrockEmbeddingProvider` with an injected client
+- Given a Bedrock embedding model with an injected client
 - When `embed([])` is called
 - Then the result is `[]`
 - And the injected client is not invoked
 
 **Scenario: Bedrock missing embedding field is a domain error**
-- Given a `BedrockEmbeddingProvider` with an injected client whose JSON body has no `embedding` key
+- Given a Bedrock embedding model with an injected client whose JSON body has no `embedding` key
 - When `embed(["x"])` is called
 - Then a clear domain error is raised
 - And no vector is returned
 
 **Scenario: Bedrock model id is overridable**
-- Given a `BedrockEmbeddingProvider` constructed with `model_id="amazon.titan-embed-text-v2:0"` replaced by a non-default id and an injected client
+- Given a Bedrock embedding model constructed with `model_id="amazon.titan-embed-text-v2:0"` replaced by a non-default id and an injected client
 - When `embed(["x"])` is called
 - Then `invoke_model` is called with that overridden `modelId`
