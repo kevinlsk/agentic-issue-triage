@@ -1,0 +1,10 @@
+{
+  "schema_validity": 1.0,
+  "routing_accuracy": 0.6,
+  "routing_macro_f1": 0.5,
+  "citation_existence": 0.95,
+  "guardrail_catch_rate": 0.75,
+  "groundedness": 0.9,
+  "p95_latency_ms": 2000,
+  "avg_cost_usd": 0.01
+}
