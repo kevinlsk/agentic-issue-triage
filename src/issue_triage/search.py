@@ -11,6 +11,8 @@ from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from issue_triage.telemetry import record_retrieval_hits, start_span
+
 EMBEDDING_DIMENSIONS = 1024
 SEARCHABLE_TABLES = {
     "historical_issues": "body",
@@ -61,24 +63,28 @@ def hybrid_search(
     _require_searchable_table(table)
     _require_positive_limit(limit)
     embedding = _require_query_embedding(query_embedding)
-    register_vector(conn)
-    vector_rows = _vector_candidates(
-        conn,
-        table=table,
-        query_embedding=embedding,
-        metadata_filter=metadata_filter,
-        candidate_k=candidate_k,
-    )
-    text_rows = _text_candidates(
-        conn,
-        table=table,
-        query_text=query_text,
-        metadata_filter=metadata_filter,
-        candidate_k=candidate_k,
-    )
-    fused = _fuse_candidates(vector_rows, text_rows, rrf_k=rrf_k)
-    fused.sort(key=lambda hit: (-hit.rrf_score, hit.id))
-    return fused[:limit]
+    with start_span("triage.search", {"db.table": table, "db.system": "postgresql"}) as span:
+        register_vector(conn)
+        vector_rows = _vector_candidates(
+            conn,
+            table=table,
+            query_embedding=embedding,
+            metadata_filter=metadata_filter,
+            candidate_k=candidate_k,
+        )
+        text_rows = _text_candidates(
+            conn,
+            table=table,
+            query_text=query_text,
+            metadata_filter=metadata_filter,
+            candidate_k=candidate_k,
+        )
+        fused = _fuse_candidates(vector_rows, text_rows, rrf_k=rrf_k)
+        fused.sort(key=lambda hit: (-hit.rrf_score, hit.id))
+        hits = fused[:limit]
+        span.set_attribute("retrieval.hit_count", len(hits))
+        record_retrieval_hits(len(hits))
+        return hits
 
 
 def _require_searchable_table(table: str) -> str:
