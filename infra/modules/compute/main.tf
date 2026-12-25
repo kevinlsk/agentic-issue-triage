@@ -31,7 +31,7 @@ resource "aws_lb_target_group" "api" {
   target_type = "ip"
 
   health_check {
-    path                = "/health"
+    path                = "/health/live"
     matcher             = "200-399"
     healthy_threshold   = 2
     unhealthy_threshold = 3

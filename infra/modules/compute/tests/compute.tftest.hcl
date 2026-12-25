@@ -31,6 +31,11 @@ run "ecs_fargate_runs_api_and_worker" {
   }
 
   assert {
+    condition     = aws_lb_target_group.api.health_check[0].path == "/health/live"
+    error_message = "API target group health check path must be /health/live"
+  }
+
+  assert {
     condition     = aws_ecs_service.api.launch_type == "FARGATE"
     error_message = "API must run as a Fargate service"
   }

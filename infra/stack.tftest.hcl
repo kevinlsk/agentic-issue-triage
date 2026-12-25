@@ -163,6 +163,24 @@ run "root_outputs_exclude_secrets_and_queue_url" {
   }
 }
 
+run "non_default_region_derives_availability_zones" {
+  command = plan
+
+  variables {
+    aws_region = "eu-west-2"
+  }
+
+  assert {
+    condition     = module.network.private_subnet_availability_zones == ["eu-west-2a", "eu-west-2b"]
+    error_message = "aws_region=eu-west-2 must place private subnets in eu-west-2a and eu-west-2b"
+  }
+
+  assert {
+    condition     = module.network.public_subnet_availability_zones == ["eu-west-2a", "eu-west-2b"]
+    error_message = "aws_region=eu-west-2 must place public subnets in eu-west-2a and eu-west-2b"
+  }
+}
+
 run "demo_mode_false_protects_rds" {
   command = plan
 
@@ -178,6 +196,11 @@ run "demo_mode_false_protects_rds" {
   assert {
     condition     = module.database.skip_final_snapshot == false
     error_message = "demo_mode=false must plan RDS skip_final_snapshot=false"
+  }
+
+  assert {
+    condition     = module.database.secret_recovery_window_in_days == 30
+    error_message = "demo_mode=false must plan Secrets Manager recovery_window_in_days=30"
   }
 }
 
@@ -196,6 +219,11 @@ run "demo_mode_true_allows_rds_teardown" {
   assert {
     condition     = module.database.skip_final_snapshot == true
     error_message = "demo_mode=true must plan RDS skip_final_snapshot=true"
+  }
+
+  assert {
+    condition     = module.database.secret_recovery_window_in_days == 0
+    error_message = "demo_mode=true must plan Secrets Manager recovery_window_in_days=0"
   }
 }
 

@@ -4,6 +4,12 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "availability_zones" {
+  type        = list(string)
+  description = "Optional availability zones for public and private subnets. Defaults to the first two zones in aws_region."
+  default     = null
+}
+
 variable "name_prefix" {
   type        = string
   description = "Name prefix applied to stack resources."

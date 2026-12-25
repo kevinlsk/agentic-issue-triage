@@ -13,6 +13,16 @@ output "private_subnet_ids" {
   description = "Private subnet identifiers for RDS and ECS tasks."
 }
 
+output "private_subnet_availability_zones" {
+  value       = aws_subnet.private[*].availability_zone
+  description = "Availability zones assigned to private subnets."
+}
+
+output "public_subnet_availability_zones" {
+  value       = aws_subnet.public[*].availability_zone
+  description = "Availability zones assigned to public subnets."
+}
+
 output "alb_security_group_id" {
   value       = aws_security_group.alb.id
   description = "Security group identifier for the public load balancer."

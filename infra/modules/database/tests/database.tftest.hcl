@@ -108,6 +108,11 @@ run "demo_mode_false_sets_rds_protection" {
     condition     = aws_db_instance.this.skip_final_snapshot == false
     error_message = "demo_mode=false must set skip_final_snapshot=false"
   }
+
+  assert {
+    condition     = aws_secretsmanager_secret.database_url.recovery_window_in_days == 30
+    error_message = "demo_mode=false must keep the Secrets Manager recovery window at 30 days"
+  }
 }
 
 run "demo_mode_true_sets_rds_teardown" {
@@ -125,5 +130,10 @@ run "demo_mode_true_sets_rds_teardown" {
   assert {
     condition     = aws_db_instance.this.skip_final_snapshot == true
     error_message = "demo_mode=true must set skip_final_snapshot=true"
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.database_url.recovery_window_in_days == 0
+    error_message = "demo_mode=true must set the Secrets Manager recovery window to 0 days"
   }
 }

@@ -65,7 +65,8 @@ resource "aws_db_instance" "this" {
 }
 
 resource "aws_secretsmanager_secret" "database_url" {
-  name = "${var.name_prefix}/database-url"
+  name                    = "${var.name_prefix}/database-url"
+  recovery_window_in_days = var.demo_mode ? 0 : 30
 
   tags = {
     Name = "${var.name_prefix}-database-url"

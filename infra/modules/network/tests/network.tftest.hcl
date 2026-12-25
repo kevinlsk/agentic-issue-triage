@@ -45,3 +45,21 @@ run "network_creates_vpc_and_private_subnets" {
     error_message = "network must export private_subnet_ids"
   }
 }
+
+run "network_places_subnets_in_requested_availability_zones" {
+  command = plan
+
+  variables {
+    availability_zones = ["eu-west-2a", "eu-west-2b"]
+  }
+
+  assert {
+    condition     = aws_subnet.private[0].availability_zone == "eu-west-2a" && aws_subnet.private[1].availability_zone == "eu-west-2b"
+    error_message = "private subnets must use the requested availability zones"
+  }
+
+  assert {
+    condition     = aws_subnet.public[0].availability_zone == "eu-west-2a" && aws_subnet.public[1].availability_zone == "eu-west-2b"
+    error_message = "public subnets must use the requested availability zones"
+  }
+}

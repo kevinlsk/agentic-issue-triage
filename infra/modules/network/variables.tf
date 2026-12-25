@@ -12,7 +12,6 @@ variable "vpc_cidr" {
 variable "availability_zones" {
   type        = list(string)
   description = "Availability zones used for public and private subnets."
-  default     = ["us-east-1a", "us-east-1b"]
 }
 
 variable "public_subnet_cidrs" {

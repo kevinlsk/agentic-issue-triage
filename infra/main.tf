@@ -1,6 +1,7 @@
 module "network" {
-  source      = "./modules/network"
-  name_prefix = var.name_prefix
+  source             = "./modules/network"
+  name_prefix        = var.name_prefix
+  availability_zones = coalesce(var.availability_zones, ["${var.aws_region}a", "${var.aws_region}b"])
 }
 
 module "observability" {
