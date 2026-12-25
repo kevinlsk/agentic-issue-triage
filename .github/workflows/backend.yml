@@ -76,3 +76,14 @@ jobs:
       - run: alembic upgrade head
       - run: python -m issue_triage eval
       - run: python -m issue_triage eval-gate
+  backend:
+    if: always()
+    needs:
+      - lint
+      - test
+      - eval
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.lint.result }}" = "success"
+      - run: test "${{ needs.test.result }}" = "success"
+      - run: test "${{ needs.eval.result }}" = "success"
