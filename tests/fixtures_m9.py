@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import socket
+import threading
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
@@ -7,6 +10,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from httpx import Response
 from psycopg import Connection
@@ -113,15 +117,37 @@ def set_ticket_created_at(conn: Connection, ticket_id: UUID | str, created_at: d
     )
 
 
-def triage_results_table_exists(conn: Connection) -> bool:
-    row = conn.execute(
-        """
-        SELECT 1
-        FROM information_schema.tables
-        WHERE table_schema = 'public' AND table_name = 'triage_results'
-        """
-    ).fetchone()
-    return row is not None
+def unused_local_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def wait_for_port(port: int, attempts: int = 50) -> None:
+    for _ in range(attempts):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                return
+        except OSError:
+            time.sleep(0.05)
+    raise RuntimeError(f"server did not start on port {port}")
+
+
+@pytest.fixture
+def live_api_url(api_db: Connection) -> Iterator[str]:
+    from issue_triage.api.app import app
+
+    port = unused_local_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    wait_for_port(port)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
 
 
 def parse_iso8601(value: str) -> datetime:

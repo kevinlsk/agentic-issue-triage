@@ -84,7 +84,6 @@ def get_connection() -> Iterator[Connection]:
     connection = connect(Settings().database_url)
     try:
         yield connection
-        connection.commit()
     except Exception:
         connection.rollback()
         raise
@@ -221,6 +220,7 @@ def create_ticket(
         body=payload.body,
         metadata=payload.metadata,
     )
+    connection.commit()
     if result.outcome == "conflict":
         return JSONResponse(
             status_code=409,

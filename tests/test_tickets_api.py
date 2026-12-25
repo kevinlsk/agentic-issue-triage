@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import httpx
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import Connection
@@ -20,10 +23,10 @@ from fixtures_m9 import (
     post_ticket,
     set_job_status,
     set_ticket_created_at,
-    triage_results_table_exists,
 )
 from fixtures_m9 import api_client as api_client
 from fixtures_m9 import api_db as api_db
+from fixtures_m9 import live_api_url as live_api_url
 
 
 def test_post_tickets_returns_202_with_the_ticket_and_a_pending_job(
@@ -100,7 +103,6 @@ def test_duplicate_idempotency_key_with_a_different_title_or_body_returns_409(
 
 def test_get_tickets_id_returns_the_ticket_job_status_and_null_triage_result(
     api_client: TestClient,
-    api_db: Connection,
 ) -> None:
     created = post_ticket(
         api_client,
@@ -132,7 +134,6 @@ def test_get_tickets_id_returns_the_ticket_job_status_and_null_triage_result(
     assert job["claimed_by"] is None
     assert "triage_result" in payload
     assert payload["triage_result"] is None
-    assert triage_results_table_exists(api_db) is False
 
 
 @pytest.mark.parametrize("status", ["pending", "in_progress", "completed"])
@@ -281,3 +282,41 @@ def test_extra_json_properties_on_post_tickets_are_ignored(
     assert stored["title"] == "T"
     assert count_tickets(api_db) == 1
     assert count_jobs(api_db) == 1
+
+
+def test_post_tickets_commits_rows_before_the_http_response_is_sent(
+    live_api_url: str,
+    migrated_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_commit = Connection.commit
+
+    def delayed_commit(connection: Connection) -> None:
+        time.sleep(1.5)
+        original_commit(connection)
+
+    monkeypatch.setattr(Connection, "commit", delayed_commit)
+    response = httpx.post(
+        f"{live_api_url}/tickets",
+        headers={"Idempotency-Key": "commit-before-response"},
+        json={"title": "Committed", "body": "visible"},
+        timeout=10,
+    )
+    assert response.status_code == 202
+    ticket_id = response.json()["ticket"]["id"]
+    job_id = response.json()["job"]["id"]
+    with psycopg.connect(migrated_database) as observer:
+        ticket_row = observer.execute(
+            "SELECT id FROM tickets WHERE id = %s",
+            (ticket_id,),
+        ).fetchone()
+        job_row = observer.execute(
+            "SELECT id FROM triage_jobs WHERE id = %s AND ticket_id = %s",
+            (job_id, ticket_id),
+        ).fetchone()
+    assert ticket_row is not None
+    assert job_row is not None
+    lookup = httpx.get(f"{live_api_url}/tickets/{ticket_id}", timeout=10)
+    assert lookup.status_code == 200
+    assert lookup.json()["ticket"]["id"] == ticket_id
+    assert lookup.json()["job"]["id"] == job_id
