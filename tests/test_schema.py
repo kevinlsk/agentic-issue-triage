@@ -107,6 +107,45 @@ def test_clean_migration_round_trip(alembic_cfg: Config, migrated_database: str)
         command.upgrade(alembic_cfg, "head")
 
 
+def _apply_invalid_field_value(
+    field: str,
+    operation: str,
+    value: str | int,
+    conn: Connection,
+) -> None:
+    if field == "historical_issues.triage_category" and operation == "INSERT":
+        insert_historical_issue(
+            conn,
+            github_issue_number=1,
+            triage_category=str(value),
+        )
+        return
+    if field == "triage_jobs.status" and operation == "INSERT":
+        ticket_id = insert_ticket(conn, idempotency_key="status-insert")
+        insert_triage_job(conn, ticket_id=ticket_id, status=str(value))
+        return
+    if field == "triage_jobs.status" and operation == "UPDATE":
+        ticket_id = insert_ticket(conn, idempotency_key="status-update")
+        insert_triage_job(conn, ticket_id=ticket_id, status="pending")
+        conn.execute(
+            "UPDATE triage_jobs SET status = %s WHERE ticket_id = %s",
+            (str(value), ticket_id),
+        )
+        return
+    if field == "documents.chunk_index" and operation == "INSERT":
+        insert_document(conn, source_path="docs/a.md", chunk_index=int(value))
+        return
+    if field == "triage_jobs.retry_count" and operation == "INSERT":
+        ticket_id = insert_ticket(conn, idempotency_key="retry-count-insert")
+        insert_triage_job(conn, ticket_id=ticket_id, retry_count=int(value))
+        return
+    if field == "triage_jobs.max_retries" and operation == "INSERT":
+        ticket_id = insert_ticket(conn, idempotency_key="max-retries-insert")
+        insert_triage_job(conn, ticket_id=ticket_id, max_retries=int(value))
+        return
+    raise AssertionError(f"unhandled case: {field} {operation}")
+
+
 @pytest.mark.parametrize(
     ("field", "operation", "value"),
     [
@@ -125,33 +164,26 @@ def test_invalid_field_values_rejected_by_database_constraints(
     conn: Connection,
 ) -> None:
     with pytest.raises(CheckViolation):
-        if field == "historical_issues.triage_category" and operation == "INSERT":
-            insert_historical_issue(
-                conn,
-                github_issue_number=1,
-                triage_category=str(value),
-            )
-        elif field == "triage_jobs.status" and operation == "INSERT":
-            ticket_id = insert_ticket(conn, idempotency_key="status-insert")
-            insert_triage_job(conn, ticket_id=ticket_id, status=str(value))
-        elif field == "triage_jobs.status" and operation == "UPDATE":
-            ticket_id = insert_ticket(conn, idempotency_key="status-update")
-            insert_triage_job(conn, ticket_id=ticket_id, status="pending")
-            conn.execute(
-                "UPDATE triage_jobs SET status = %s WHERE ticket_id = %s",
-                (str(value), ticket_id),
-            )
-        elif field == "documents.chunk_index" and operation == "INSERT":
-            insert_document(conn, source_path="docs/a.md", chunk_index=int(value))
-        elif field == "triage_jobs.retry_count" and operation == "INSERT":
-            ticket_id = insert_ticket(conn, idempotency_key="retry-count-insert")
-            insert_triage_job(conn, ticket_id=ticket_id, retry_count=int(value))
-        elif field == "triage_jobs.max_retries" and operation == "INSERT":
-            ticket_id = insert_ticket(conn, idempotency_key="max-retries-insert")
-            insert_triage_job(conn, ticket_id=ticket_id, max_retries=int(value))
-        else:
-            raise AssertionError(f"unhandled case: {field} {operation}")
+        _apply_invalid_field_value(field, operation, value, conn)
     conn.rollback()
+
+
+def _insert_duplicate_unique_key(table: str, conn: Connection) -> None:
+    if table == "documents":
+        insert_document(conn, source_path="docs/a.md", chunk_index=0)
+        insert_document(conn, source_path="docs/a.md", chunk_index=0)
+        return
+    if table == "historical_issues":
+        insert_historical_issue(conn, github_issue_number=42)
+        insert_historical_issue(conn, github_issue_number=42)
+        return
+    if table == "tickets":
+        insert_ticket(conn, idempotency_key="same-key")
+        insert_ticket(conn, idempotency_key="same-key")
+        return
+    ticket_id = insert_ticket(conn, idempotency_key="job-ticket")
+    insert_triage_job(conn, ticket_id=ticket_id)
+    insert_triage_job(conn, ticket_id=ticket_id)
 
 
 @pytest.mark.parametrize(
@@ -160,19 +192,7 @@ def test_invalid_field_values_rejected_by_database_constraints(
 )
 def test_duplicate_unique_keys_rejected(table: str, conn: Connection) -> None:
     with pytest.raises(UniqueViolation):
-        if table == "documents":
-            insert_document(conn, source_path="docs/a.md", chunk_index=0)
-            insert_document(conn, source_path="docs/a.md", chunk_index=0)
-        elif table == "historical_issues":
-            insert_historical_issue(conn, github_issue_number=42)
-            insert_historical_issue(conn, github_issue_number=42)
-        elif table == "tickets":
-            insert_ticket(conn, idempotency_key="same-key")
-            insert_ticket(conn, idempotency_key="same-key")
-        else:
-            ticket_id = insert_ticket(conn, idempotency_key="job-ticket")
-            insert_triage_job(conn, ticket_id=ticket_id)
-            insert_triage_job(conn, ticket_id=ticket_id)
+        _insert_duplicate_unique_key(table, conn)
     conn.rollback()
 
 
@@ -235,28 +255,32 @@ def test_orphan_triage_jobs_rejected(conn: Connection) -> None:
     conn.rollback()
 
 
+def _insert_wrong_embedding_dimensions(table: str, conn: Connection) -> None:
+    short_embedding = [0.0, 1.0, 0.0]
+    if table == "documents":
+        conn.execute(
+            """
+            INSERT INTO documents (source_path, chunk_index, title, content, embedding)
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            ("docs/a.md", 0, "title", "content", short_embedding),
+        )
+        return
+    conn.execute(
+        """
+        INSERT INTO historical_issues (
+            github_issue_number, title, body, raw_labels,
+            triage_category, embedding, metadata
+        ) VALUES (
+            %s, %s, %s, '[]'::jsonb, %s, %s, '{}'::jsonb
+        )
+        """,
+        (1, "title", "body", "other", short_embedding),
+    )
+
+
 @pytest.mark.parametrize("table", ["documents", "historical_issues"])
 def test_wrong_embedding_dimensions_rejected(table: str, conn: Connection) -> None:
-    short_embedding = [0.0, 1.0, 0.0]
     with pytest.raises(DataError):
-        if table == "documents":
-            conn.execute(
-                """
-                INSERT INTO documents (source_path, chunk_index, title, content, embedding)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                ("docs/a.md", 0, "title", "content", short_embedding),
-            )
-        else:
-            conn.execute(
-                """
-                INSERT INTO historical_issues (
-                    github_issue_number, title, body, raw_labels,
-                    triage_category, embedding, metadata
-                ) VALUES (
-                    %s, %s, %s, '[]'::jsonb, %s, %s, '{}'::jsonb
-                )
-                """,
-                (1, "title", "body", "other", short_embedding),
-            )
+        _insert_wrong_embedding_dimensions(table, conn)
     conn.rollback()
