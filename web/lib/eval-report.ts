@@ -43,18 +43,36 @@ function asNonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
+function hasFloatNoise(value: number): boolean {
+  const rendered = String(value);
+  if (rendered.includes("e") || rendered.includes("E")) {
+    return true;
+  }
+  const fraction = rendered.split(".")[1] ?? "";
+  return fraction.length > 4;
+}
+
 export function formatScore(value: number): string {
   if (Number.isInteger(value)) {
     return value.toFixed(1);
+  }
+  if (hasFloatNoise(value)) {
+    return value.toFixed(3);
   }
   return String(value);
 }
 
 export function formatLatency(value: number): string {
+  if (hasFloatNoise(value)) {
+    return value.toFixed(2);
+  }
   return String(value);
 }
 
 export function formatCost(value: number): string {
+  if (hasFloatNoise(value)) {
+    return value.toFixed(6);
+  }
   return String(value);
 }
 

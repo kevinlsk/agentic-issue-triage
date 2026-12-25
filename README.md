@@ -44,7 +44,7 @@ Offline baseline from `evals/golden.jsonl` (36 cases) against `evals/thresholds.
 | `citation_existence` | floor | 0.95 | 1.0 |
 | `guardrail_catch_rate` | floor | 0.75 | 0.75 |
 | `groundedness` | floor | 0.9 | 0.9555555555555555 |
-| `p95_latency_ms` | ceiling | 2000 | 11.87918299999069 |
+| `p95_latency_ms` | ceiling | 2000 | 14.017771999988327 |
 | `avg_cost_usd` | ceiling | 0.01 | 4.666666666666667e-05 |
 
 `python -m issue_triage eval-gate` prints `passed` for this baseline.
