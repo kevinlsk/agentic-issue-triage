@@ -246,6 +246,79 @@ def test_concurrent_multi_connection_claim_jobs_never_duplicates_a_claim(
             assert row["claimed_at"] is not None
 
 
+def test_concurrent_claims_across_mixed_pending_and_stale_in_progress_jobs_do_not_over_lock(
+    migrated_database: str,
+    queue_conn: Connection,
+) -> None:
+    pending_ids = []
+    for index in range(2):
+        _, job_id = insert_ticket_and_job(
+            queue_conn,
+            idempotency_key=f"mixed-pending-{index}",
+            status="pending",
+        )
+        pending_ids.append(job_id)
+    stale_ids = []
+    for index in range(2):
+        _, job_id = insert_ticket_and_job(
+            queue_conn,
+            idempotency_key=f"mixed-stale-{index}",
+            status="in_progress",
+            retry_count=0,
+            max_retries=3,
+            claimed_at_sql="now() - interval '301 seconds'",
+            claimed_by="crasher",
+        )
+        stale_ids.append(job_id)
+    queue_conn.commit()
+    claimable_ids = set(pending_ids) | set(stale_ids)
+    start = threading.Barrier(2)
+    hold = threading.Barrier(2)
+    claimed_by_worker: dict[str, list[Any]] = {}
+    errors: list[BaseException] = []
+
+    def claim_once(worker_id: str) -> None:
+        conn = connect_queue(migrated_database)
+        try:
+            start.wait(timeout=10)
+            claimed = claim_jobs(
+                conn,
+                worker_id=worker_id,
+                batch_size=2,
+                claim_timeout_seconds=300,
+            )
+            hold.wait(timeout=10)
+            conn.commit()
+            claimed_by_worker[worker_id] = claimed
+        except BaseException as exc:
+            errors.append(exc)
+            conn.rollback()
+        finally:
+            conn.close()
+
+    worker_ids = ["mixed-a", "mixed-b"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(claim_once, worker_id) for worker_id in worker_ids]
+        for future in futures:
+            future.result(timeout=20)
+
+    assert errors == []
+    assert set(claimed_by_worker) == set(worker_ids)
+    first_ids = {job.id for job in claimed_by_worker["mixed-a"]}
+    second_ids = {job.id for job in claimed_by_worker["mixed-b"]}
+    assert len(claimed_by_worker["mixed-a"]) == 2
+    assert len(claimed_by_worker["mixed-b"]) == 2
+    assert first_ids.isdisjoint(second_ids)
+    assert first_ids | second_ids == claimable_ids
+    queue_conn.commit()
+    for worker_id, claimed in claimed_by_worker.items():
+        for job in claimed:
+            row = fetch_job(queue_conn, job.id)
+            assert row["status"] == "in_progress"
+            assert row["claimed_by"] == worker_id
+            assert row["claimed_at"] is not None
+
+
 def test_claim_jobs_respects_batch_size(queue_conn: Connection) -> None:
     for index in range(5):
         insert_ticket_and_job(queue_conn, idempotency_key=f"batch-{index}")

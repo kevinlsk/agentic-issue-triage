@@ -52,6 +52,15 @@
 - And the union of returned ids equals the set of jobs that were claimable at the start if `N <=` the sum of batch sizes, otherwise exactly `sum(batch_size)` jobs are claimed
 - And every claimed row has `status='in_progress'`, `claimed_by` equal to that caller’s `worker_id`, and `claimed_at` set
 
+**Scenario: Concurrent claims across mixed pending and stale in_progress jobs do not over-lock**
+- Given 2 pending jobs and 2 stale `in_progress` jobs whose `claimed_at` is older than `claim_timeout_seconds`
+- And two connections each calling `claim_jobs` with `batch_size=2` in overlapping transactions
+- When both claims complete
+- Then each worker returns 2 jobs
+- And the two returned id sets are disjoint
+- And the union of returned ids is all 4 jobs
+- And every claimed row has `status='in_progress'`, `claimed_by` equal to that caller’s `worker_id`, and `claimed_at` set
+
 **Scenario: claim_jobs respects batch_size**
 - Given 5 claimable jobs
 - When one connection claims with `batch_size=2`
