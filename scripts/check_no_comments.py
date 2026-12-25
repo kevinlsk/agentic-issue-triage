@@ -265,10 +265,14 @@ def collect_findings() -> list[str]:
             continue
         relative = path.relative_to(ROOT)
         display = relative.as_posix()
+        python_target = is_python_target(relative)
+        text_target = is_text_target(relative)
+        if not python_target and not text_target:
+            continue
         source = path.read_text(encoding="utf-8")
-        if is_python_target(relative):
+        if python_target:
             findings.extend(check_python_source(display, source))
-        elif is_text_target(relative):
+        elif text_target:
             findings.extend(check_text_source(display, source))
     return findings
 
