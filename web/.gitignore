@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+e2e/__screenshots__/
+*.tsbuildinfo
+AGENTS.md
