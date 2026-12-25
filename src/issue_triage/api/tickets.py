@@ -56,7 +56,7 @@ class SubmitOut(BaseModel):
 class TicketDetailOut(BaseModel):
     ticket: TicketOut
     job: JobOut
-    triage_result: None = None
+    triage_result: dict[str, Any] | None = None
 
 
 class TicketSummary(BaseModel):
@@ -145,9 +145,18 @@ def load_ticket_detail(connection: Connection, ticket_id: UUID) -> TicketDetailO
                 j.available_at,
                 j.last_error,
                 j.claimed_at,
-                j.claimed_by
+                j.claimed_by,
+                r.category,
+                r.priority,
+                r.confidence,
+                r.citations,
+                r.drafted_reply,
+                r.escalated,
+                r.trace,
+                r.usage
             FROM tickets t
             JOIN triage_jobs j ON j.ticket_id = t.id
+            LEFT JOIN triage_results r ON r.ticket_id = t.id
             WHERE t.id = %s
             """,
             (ticket_id,),
@@ -178,7 +187,47 @@ def load_ticket_detail(connection: Connection, ticket_id: UUID) -> TicketDetailO
         claimed_at=row["claimed_at"],
         claimed_by=row["claimed_by"],
     )
-    return TicketDetailOut(ticket=ticket, job=job, triage_result=None)
+    return TicketDetailOut(
+        ticket=ticket,
+        job=job,
+        triage_result=_triage_result_from_row(row),
+    )
+
+
+def _triage_result_from_row(row: dict[str, Any]) -> dict[str, Any] | None:
+    if row["category"] is None:
+        return None
+    citations = row["citations"]
+    trace = row["trace"]
+    usage = row["usage"]
+    if not isinstance(citations, list):
+        citations = []
+    if not isinstance(trace, list):
+        trace = []
+    if not isinstance(usage, dict):
+        usage = {}
+    serialized_citations = []
+    for citation in citations:
+        if not isinstance(citation, dict):
+            continue
+        serialized_citations.append(
+            {
+                "id": str(citation.get("id")),
+                "source_type": citation.get("source_type"),
+                "title": citation.get("title"),
+                "snippet": citation.get("snippet"),
+            }
+        )
+    return {
+        "category": row["category"],
+        "priority": row["priority"],
+        "confidence": float(row["confidence"]),
+        "citations": serialized_citations,
+        "drafted_reply": row["drafted_reply"],
+        "escalated": bool(row["escalated"]),
+        "trace": trace,
+        "usage": usage,
+    }
 
 
 def load_ticket_page(connection: Connection, *, limit: int, offset: int) -> TicketListOut:
