@@ -10,7 +10,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 THRESHOLDS_PATH = ROOT / "evals" / "thresholds.json"
-CI_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "ci.yml"
+CI_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "backend.yml"
 GOLDEN_PATH = ROOT / "evals" / "golden.jsonl"
 FLOOR_METRICS = (
     "schema_validity",

@@ -145,6 +145,7 @@ def test_multiple_failing_metrics_are_all_listed(tmp_path: Path) -> None:
 
 def test_github_actions_runs_lint_typecheck_pytest_and_the_eval_gate_on_every_pr() -> None:
     assert CI_WORKFLOW_PATH.is_file()
+    assert CI_WORKFLOW_PATH.name == "backend.yml"
     text = workflow_text()
     lowered = text.lower()
     assert "pull_request" in text

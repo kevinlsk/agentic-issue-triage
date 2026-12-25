@@ -43,4 +43,9 @@ run "github_actions_can_run_terraform_test_offline" {
     condition     = !can(regex("AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|aws-actions/configure-aws-credentials", file("${path.module}/../.github/workflows/terraform.yml")))
     error_message = "workflow must run terraform test with no AWS credentials"
   }
+
+  assert {
+    condition     = !fileexists("${path.module}/../.github/workflows/ci.yml")
+    error_message = "M16 must not add or modify .github/workflows/ci.yml"
+  }
 }
