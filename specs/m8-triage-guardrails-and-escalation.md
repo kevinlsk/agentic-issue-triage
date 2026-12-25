@@ -77,3 +77,13 @@
 - When the triage worker runs `search_docs` / `search_similar_issues` from tool calls
 - Then the query text passed to search does not include `user@example.com`
 - And search still runs on the redacted remainder
+
+**Scenario: PII in tool call arguments is redacted before persisting the execution trace**
+- Given a non-adversarial ticket
+- And a triage model that requests a valid `search_docs` call whose arguments include `query_text` plus an extra field and a nested string containing `user@example.com`
+- And the same triage model also requests an unknown tool whose arguments contain `user@example.com`
+- And the same triage model also requests `search_docs` with invalid `query_text` and another argument containing `user@example.com`
+- When the triage worker processes the job
+- Then persisted `triage_results.trace` arguments do not contain the raw `user@example.com`
+- And those stored arguments contain a redaction placeholder in place of the raw PII
+- And the job is `completed`

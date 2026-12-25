@@ -13,6 +13,14 @@ from psycopg.types.json import Jsonb
 
 from issue_triage.db import connect
 from issue_triage.embeddings import BedrockEmbeddingProvider, EmbeddingProvider
+from issue_triage.guardrails import (
+    apply_output_guardrails,
+    detect_injection,
+    injection_escalation_result,
+    redact_pii,
+    redact_pii_in_value,
+    strip_unknown_citations,
+)
 from issue_triage.llm import (
     TOOL_DEFINITIONS,
     BedrockTriageLLMProvider,
@@ -147,8 +155,19 @@ def run_triage_loop(
     embeddings: EmbeddingProvider,
 ) -> dict[str, Any]:
     ticket = _load_ticket(conn, job.ticket_id)
+    title = redact_pii(str(ticket["title"]))
+    body = redact_pii(str(ticket["body"]))
+    if detect_injection(title, body):
+        result = injection_escalation_result()
+        result["trace"] = []
+        result["usage"] = usage_payload(
+            model_id=llm.model_id,
+            input_tokens=0,
+            output_tokens=0,
+        )
+        return result
     messages: list[dict[str, Any]] = [
-        user_text_message(ticket_prompt(ticket["title"], ticket["body"]))
+        user_text_message(ticket_prompt(title, body))
     ]
     trace: list[dict[str, Any]] = []
     observed_hits: dict[str, dict[str, Any]] = {}
@@ -211,7 +230,12 @@ def run_triage_loop(
         )
         try:
             parsed = parse_model_json(extract_text(response))
-            validated = validate_model_payload(parsed, observed_hits)
+            stripped, empty_grounding = strip_unknown_citations(parsed, observed_hits)
+            validated = validate_model_payload(stripped, observed_hits)
+            validated = apply_output_guardrails(
+                validated,
+                empty_grounding=empty_grounding,
+            )
         except (TriageSchemaError, ValueError):
             parse_attempts += 1
             if parse_attempts >= 2:
@@ -298,6 +322,8 @@ def _execute_tool(
     tool_use_id = str(tool_use.get("toolUseId", "tool"))
     raw_arguments = tool_use.get("input")
     arguments = dict(raw_arguments) if isinstance(raw_arguments, dict) else {}
+    redacted_arguments = redact_pii_in_value(arguments)
+    arguments = dict(redacted_arguments) if isinstance(redacted_arguments, dict) else {}
     started = time.perf_counter()
     if name not in TOOL_TABLES:
         error = {
@@ -310,7 +336,7 @@ def _execute_tool(
         trace.append(
             {
                 "name": name or "unknown",
-                "arguments": arguments,
+                "arguments": redact_pii_in_value(arguments),
                 "duration_ms": duration_ms,
                 "error": error["error"],
             }
@@ -329,12 +355,14 @@ def _execute_tool(
         trace.append(
             {
                 "name": name,
-                "arguments": arguments,
+                "arguments": redact_pii_in_value(arguments),
                 "duration_ms": duration_ms,
                 "error": error["error"],
             }
         )
         return tool_result_message(tool_use_id, error), []
+    query_text = redact_pii(query_text)
+    arguments = {**arguments, "query_text": query_text}
     table, source_type = TOOL_TABLES[name]
     query_embedding = embeddings.embed([query_text])[0]
     hits = hybrid_search(
@@ -348,7 +376,7 @@ def _execute_tool(
     trace.append(
         {
             "name": name,
-            "arguments": arguments,
+            "arguments": redact_pii_in_value(arguments),
             "duration_ms": duration_ms,
             "error": None,
         }
