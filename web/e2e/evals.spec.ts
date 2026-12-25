@@ -154,6 +154,38 @@ test("A per-case table lists golden cases", async ({ page }) => {
   await expect(caseTwo.getByText(/fail/i)).toBeVisible();
 });
 
+test("Long floating-point metric values render without raw float noise", async ({ page }) => {
+  await stubLatestReport(
+    page,
+    passingReport({
+      routing_accuracy: 0.6111111111111112,
+      routing_macro_f1: 0.5418248418248418,
+      groundedness: 0.9555555555555555,
+      p95_latency_ms: 11.87918299999069,
+      avg_cost_usd: 0.00004666666666666667,
+    }),
+  );
+  await openEvalMetrics(page);
+  await expect(page.getByText("0.6111111111111112", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("0.5418248418248418", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("0.9555555555555555", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("11.87918299999069", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("0.00004666666666666667", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("0.611", { exact: true })).toBeVisible();
+  await expect(page.getByText("0.542", { exact: true })).toBeVisible();
+  await expect(page.getByText("0.956", { exact: true })).toBeVisible();
+  await expect(page.getByText("11.88", { exact: true })).toBeVisible();
+  await expect(page.getByText("0.000047", { exact: true })).toBeVisible();
+
+  await stubLatestReport(page, passingReport({ passed: true }));
+  await openEvalMetrics(page);
+  await expect(page.getByText("0.84", { exact: true })).toBeVisible();
+  await expect(page.getByText("0.9", { exact: true })).toBeVisible();
+  await expect(page.getByText("1.0", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("120", { exact: true })).toBeVisible();
+  await expect(page.getByText("0.01", { exact: true })).toBeVisible();
+});
+
 test("Empty / missing static report renders without crashing", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => {

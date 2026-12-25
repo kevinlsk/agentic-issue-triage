@@ -32,3 +32,12 @@
 - Then the page does not crash or show an uncaught error overlay
 - And an accessible empty-state message explains that no eval run is available
 - And the ticket-submit view still remains reachable
+
+**Scenario: Long floating-point metric values render without raw float noise**
+- Given a report whose KPI values are the long unrounded floats `routing_accuracy=0.6111111111111112`, `routing_macro_f1=0.5418248418248418`, `groundedness=0.9555555555555555`, `p95_latency_ms=11.87918299999069`, and `avg_cost_usd=0.00004666666666666667`
+- When the eval view is opened
+- Then those raw 16-digit strings are not shown
+- And score cards render rounded to three decimal places (`0.611`, `0.542`, `0.956`)
+- And fractional p95 latency renders rounded to two decimal places (`11.88`)
+- And average cost renders without scientific notation or a long fractional tail (`0.000047`)
+- And a report whose metrics are the concise stored numbers `routing_accuracy=0.84`, `groundedness=0.9`, `guardrail_catch_rate=1.0`, `p95_latency_ms=120`, and `avg_cost_usd=0.01` still shows those exact strings (`0.84`, `0.9`, `1.0`, `120`, `0.01`)
