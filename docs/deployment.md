@@ -58,7 +58,7 @@ Tests and `python -m issue_triage eval` ignore AWS. The process entrypoint `pyth
 
 Live Ticket Desk retrieval needs the corpus embedded with Titan, not the deterministic test provider. Ingest with `BedrockEmbeddingProvider` after AWS credentials work. Eval can keep using deterministic embeddings.
 
-On ECS, task definitions inject `AWS_REGION`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `DATABASE_URL` from Secrets Manager. The task role is limited to the configured Bedrock model ARNs.
+On ECS, task definitions set `AWS_REGION` and `OTEL_EXPORTER_OTLP_ENDPOINT` as plain environment values, and inject only `DATABASE_URL` as a secret from Secrets Manager (`var.database_secret_arn`). The task role is limited to the configured Bedrock model ARNs.
 
 Next.js uses `API_BASE_URL` (default `http://127.0.0.1:8000`) to proxy `/api/*`.
 
