@@ -1,0 +1,32 @@
+name: terraform
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+      - run: terraform test
+      - run: terraform -chdir=modules/network init -backend=false
+      - run: terraform -chdir=modules/network test
+      - run: terraform -chdir=modules/database init -backend=false
+      - run: terraform -chdir=modules/database test
+      - run: terraform -chdir=modules/compute init -backend=false
+      - run: terraform -chdir=modules/compute test
+      - run: terraform -chdir=modules/observability init -backend=false
+      - run: terraform -chdir=modules/observability test
