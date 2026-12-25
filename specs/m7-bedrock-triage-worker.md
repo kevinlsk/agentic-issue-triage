@@ -51,7 +51,7 @@
 - And `search_similar_issues` likewise searches `historical_issues`
 
 **Scenario: Parallel tool results are sent in one user message**
-- Given an assistant response that contains multiple `toolUse` blocks in a single turn (for example both `search_docs` and `search_similar_issues`)
+- Given an LLM response that contains multiple `toolUse` blocks in a single turn (for example both `search_docs` and `search_similar_issues`)
 - When the worker processes the job
 - Then all resulting `toolResult` blocks are sent back together in a single `user` message in order
 - And the conversation preserves strict `user`/`assistant` role alternation for Bedrock Converse
