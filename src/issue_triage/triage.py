@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
+from issue_triage.guardrails import redact_pii
 from issue_triage.pricing import estimate_cost_usd
 from issue_triage.search import SearchHit
 
@@ -190,7 +191,7 @@ def tool_result_message(tool_use_id: str, payload: Mapping[str, Any]) -> dict[st
 
 
 def ticket_prompt(title: str, body: str) -> str:
-    return f"{SYSTEM_PROMPT}\n\nTitle: {title}\nBody: {body}"
+    return f"{SYSTEM_PROMPT}\n\nTitle: {redact_pii(title)}\nBody: {redact_pii(body)}"
 
 
 def copy_blocks(blocks: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
