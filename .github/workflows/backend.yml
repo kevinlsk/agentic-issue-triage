@@ -77,13 +77,11 @@ jobs:
       - run: python -m issue_triage eval
       - run: python -m issue_triage eval-gate
   backend:
+    needs: [lint, test, eval]
     if: always()
-    needs:
-      - lint
-      - test
-      - eval
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.lint.result }}" = "success"
-      - run: test "${{ needs.test.result }}" = "success"
-      - run: test "${{ needs.eval.result }}" = "success"
+      - run: |
+          if [ "${{ needs.lint.result }}" != "success" ] || [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.eval.result }}" != "success" ]; then
+            exit 1
+          fi
