@@ -33,6 +33,10 @@ Prose is British English (`en-GB`). Identifiers keep their original spelling.
 | Markdown document | Source `docs/` file that is chunked before ingest. | markdown file (when the corpus artefact is meant), doc page |
 | corpus | Combined set of historical issues and document chunks used for retrieval and eval. | dataset (when the search corpus is meant), knowledge base |
 | fixture corpus | Checked-in representative issues and nested Markdown used offline. | mock corpus, sample dump |
+| corpus source | Reader that yields GitHub issues and Markdown documents from the fixture corpus or from GitHub. | fetcher (bare), loader, mock source |
+| guardrail | Input or output check that redacts PII, detects prompt injection, strips unknown citations, or escalates low-confidence results. | safety filter, policy, hook |
+| injection classifier | Deterministic pre-triage-model check that flags prompt injection on redacted title and body. | jailbreak detector, prompt guard, LLM classifier |
+| error envelope | Structured API error payload `{ "error": { "code", "message", "field" } }` for conflict, not found, not ready, or validation failure. | error string, ad-hoc JSON, exception body |
 | GitHub issue | Issue record fetched from GitHub, including labels, body, and closed timestamp. | ticket (for a corpus issue), PR (pull requests are discarded) |
 | GitHub label | Label string on a GitHub issue, mapped onto the triage taxonomy. | tag, category (before mapping) |
 | triage category | One of the eight taxonomy classes: `bug`, `feature_request`, `documentation`, `json_schema`, `type_checking`, `performance`, `serialization`, `other`. | label, class (bare), intent |

@@ -35,7 +35,7 @@
 ## Feature: Structured Tool-Calling Triage Worker
 
 **Scenario: A claimed job is completed with schema-validated triage output**
-- Given a pending ticket `"json schema extra fields"` and a triage model scripted to call `search_docs` then `search_similar_issues` then return valid JSON (category `json_schema`, priority `high`, confidence `0.9`, citation ids from the tool results, a drafted reply)
+- Given a pending ticket `"json schema extra fields"` and a triage model that calls `search_docs` then `search_similar_issues` then returns valid JSON (category `json_schema`, priority `high`, confidence `0.9`, citation ids from the tool results, a drafted reply)
 - When the triage worker claims and processes that job
 - Then `triage_jobs.status` is `completed` and `last_error` is `NULL`
 - And `triage_results` for that `ticket_id` stores the validated category, priority, confidence, drafted_reply, `escalated=false`
@@ -46,7 +46,7 @@
 **Scenario: Tools are invoked with the triage model's arguments and results are fed back**
 - Given the triage model whose first response is a tool-use of `search_docs` with `{"query_text": "BaseModel extra"}`
 - When the triage worker processes the job
-- Then `hybrid_search` is actually executed on `documents` with that query (deterministic embeddings)
+- Then `hybrid_search` is actually executed on `documents` with that query using the embedding model
 - And the next call to the triage model includes the tool result payload (hit ids, titles, snippets)
 - And `search_similar_issues` likewise searches `historical_issues`
 

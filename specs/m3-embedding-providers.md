@@ -44,14 +44,14 @@
 
 **Scenario: Bedrock Titan v2 request payload and response parsing**
 - Given a Bedrock embedding model constructed with an injected client and default model id `amazon.titan-embed-text-v2:0`
-- And the client is scripted to return JSON `{"embedding": <1024 floats>, "inputTextTokenCount": 4}` for `invoke_model`
+- And the client returns JSON `{"embedding": <1024 floats>, "inputTextTokenCount": 4}` for `invoke_model`
 - When `embed(["hello titan"])` is called
 - Then the client is invoked once with `modelId="amazon.titan-embed-text-v2:0"`
 - And the request body JSON contains `inputText="hello titan"`, `dimensions` equal to the embedding model dimension, and `normalize: true`
-- And the returned vector equals the scripted `embedding` list
+- And the returned vector equals the configured `embedding` list
 
 **Scenario: Bedrock batch invokes once per text in order**
-- Given a Bedrock embedding model with an injected client scripted to return a distinct 1024-d embedding per call
+- Given a Bedrock embedding model with an injected client that returns a distinct 1024-d embedding per call
 - When `embed(["first", "second"])` is called
 - Then `invoke_model` is called twice, first with `inputText="first"` and then with `inputText="second"`
 - And the returned list is those two embeddings in that order

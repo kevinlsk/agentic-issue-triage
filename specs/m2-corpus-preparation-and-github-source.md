@@ -41,12 +41,12 @@
 | `"   \n\t  "` | `""` |
 
 **Scenario: Markdown heading split and title extraction**
-- Given a Markdown file with a top-level `# Title` and multiple `##` / `###` sections
+- Given a Markdown document with a top-level `# Title` and multiple `##` / `###` sections
 - When chunked
 - Then every chunk uses the `#` heading text as `title`, sections split at level 2–6 headings, and `chunk_index` increments sequentially from `0`
 
-**Scenario: Markdown file with no top-level heading falls back to file stem**
-- Given a Markdown file at `docs/concepts/validators.md` with no `# ` heading
+**Scenario: Markdown document with no top-level heading falls back to file stem**
+- Given a Markdown document at `docs/concepts/validators.md` with no `# ` heading
 - When chunked
 - Then chunks use `"validators"` as `title`
 
@@ -61,7 +61,7 @@
 - Then it is split into chunks each at most 1,500 characters with 120-character overlap without dropping text or hanging
 
 **Scenario: Empty or whitespace-only Markdown produces no chunks**
-- Given a Markdown file containing only whitespace or empty sections
+- Given a Markdown document containing only whitespace or empty sections
 - When chunked
 - Then an empty list of chunks is returned
 
@@ -83,7 +83,7 @@
 - Then all pages are followed, pull requests are discarded, and `body: null` is normalised to `""`
 
 **Scenario: GitHub source recursively fetches nested Markdown docs only**
-- Given a mocked GitHub `/contents/docs` tree with nested directories, `.md` files, and non-`.md` files (plus an empty subdirectory)
+- Given a GitHub `/contents/docs` tree with nested directories, `.md` files, and non-`.md` files (plus an empty subdirectory)
 - When `markdown_documents()` is iterated
 - Then only `.md` files are downloaded and yielded with their repository-relative `source_path`
 

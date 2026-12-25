@@ -48,7 +48,7 @@
 - Then the stored `drafted_reply` does not contain `user@example.com`
 
 **Scenario: Confidence below threshold is escalated**
-- Given `TRIAGE_CONFIDENCE_THRESHOLD=0.5` and a triage model returning valid JSON with `confidence=0.2`
+- Given a confidence threshold of `0.5` and a triage model returning valid JSON with `confidence=0.2`
 - When the triage worker processes the job
 - Then `escalated` is `true`
 - And the schema-valid result is still stored and the job is `completed`

@@ -22,7 +22,7 @@
 - And each has a descendant PostgreSQL query span
 
 **Scenario: Queue claim and process spans nest under a triage worker parent**
-- Given a pending job and a scripted triage model that completes the job
+- Given a pending job and a triage model that completes the job
 - When the triage worker processes one job
 - Then a parent span `triage.worker.process` exists with attribute `job.id` and `ticket.id`
 - And it has children covering `triage.queue.claim`, `triage.search` (for each tool-backed search), `triage.llm.converse`, and `triage.queue.complete`

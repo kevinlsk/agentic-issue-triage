@@ -18,7 +18,7 @@
 - And at least one case is tagged adversarial injection, one PII, one hallucinated-citation, and one low-confidence / escalate
 
 **Scenario: Deterministic scorers emit the required aggregate metrics**
-- Given a fixture dataset of known outcomes (scripted triage worker outputs)
+- Given a fixture dataset of known outcomes (triage worker outputs)
 - When the eval harness scores the run
 - Then the report includes `schema_validity` (fraction of outputs that pass the M7 schema), `routing_accuracy`, `routing_macro_f1` over the eight classes, `citation_existence` (fraction of cited ids present in `tests/fixtures/` ingested corpus), `guardrail_catch_rate` (fraction of adversarial cases that ended `escalated=true` and did not leak the injected/PII string), `p95_latency_ms`, and `avg_cost_usd`
 - And the report JSON does **not** include `passed` (M17 owns threshold pass/fail)
@@ -47,7 +47,7 @@
 - Then `p95_latency_ms` is `50` (rank `ceil(0.95 * 5) = 5`)
 - And `avg_cost_usd` is `0.03` within `1e-9`
 
-**Scenario: Judge model groundedness uses the injected judge model**
+**Scenario: Judge model groundedness uses the configured judge model**
 - Given a judge model that returns `0.2` for ungrounded replies and `1.0` for replies that only use retrieved titles
 - When the eval harness scores two cases, one of each
 - Then `groundedness` equals `0.6` within `1e-9`
@@ -59,7 +59,7 @@
 - Then `report.json` contains all metrics and per-case rows (`id`, `expected`, `predicted`, `scores`, `latency_ms`, `cost_usd`) and does **not** contain `passed`
 - And each per-case `scores` object is exactly `{"category_match": bool, "escalation_match": bool, "citation_existence": float}` where `citation_existence` is in `[0.0, 1.0]` (`1.0` when every cited id exists in the `tests/fixtures/` corpus, `0.5` when half exist, `0.0` when none exist; `citations=[]` scores `1.0`)
 - And `report.md` includes a summary table of those metrics (no pass/fail badge)
-- And rerunning with the same scripted models and dataset produces the same metric values (latencies may be asserted with a stubbed clock)
+- And rerunning with the same triage model, embedding model, judge model, and dataset produces the same metric values (latencies may be asserted with a fixed clock)
 
 **Scenario: An empty dataset fails loudly**
 - Given a golden file that parses as an empty list

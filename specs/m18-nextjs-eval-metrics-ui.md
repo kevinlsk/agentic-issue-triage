@@ -8,7 +8,7 @@
 
 **Scenario: The eval view renders the latest golden-run summary**
 - Given `web/public/evals/latest.json` contains `passed=true`, `routing_accuracy=0.84`, `groundedness=0.9`, `guardrail_catch_rate=1.0`, `p95_latency_ms=120`, `avg_cost_usd=0.01`
-- When the user opens the eval metrics view (`role=link` / heading `/eval/i`)
+- When the demo user opens the eval metrics view (`role=link` / heading `/eval/i`)
 - Then a pass badge is shown (`/pass/i`) (`passed` is the M17 gate result, not an M10 scorer field)
 - And accuracy, groundedness, guardrail catch rate, p95 latency, and average cost are visible as accessible text with those values
 
