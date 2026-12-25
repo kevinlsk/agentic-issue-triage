@@ -56,7 +56,7 @@
 - Given 2 pending jobs and 2 stale `in_progress` jobs whose `claimed_at` is older than `claim_timeout_seconds`
 - And two connections each calling `claim_jobs` with `batch_size=2` in overlapping transactions
 - When both claims complete
-- Then each worker returns 2 jobs
+- Then each triage worker returns 2 jobs
 - And the two returned id sets are disjoint
 - And the union of returned ids is all 4 jobs
 - And every claimed row has `status='in_progress'`, `claimed_by` equal to that caller’s `worker_id`, and `claimed_at` set
@@ -85,7 +85,7 @@
 - When `claim_jobs` is called with `batch_size=10` by `worker_id="b"`
 - Then only the stale job is returned
 - And its `claimed_by` is `"b"` and `claimed_at` is advanced to now
-- And `retry_count` is `1` (reclaim increments so a crashing worker cannot loop forever)
+- And `retry_count` is `1` (reclaim increments so a crashing triage worker cannot loop forever)
 - And the fresh `in_progress` job is not returned
 
 **Scenario: A stale in_progress job at max_retries is dead-lettered instead of reclaimed**
@@ -96,7 +96,7 @@
 - And subsequent `claim_jobs` never returns it
 
 **Scenario: complete_job and fail_job reject a stale worker_id after reclaim**
-- Given worker `"a"` claimed a job and then worker `"b"` reclaimed it after `claim_timeout_seconds`
+- Given triage worker `"a"` claimed a job and then triage worker `"b"` reclaimed it after `claim_timeout_seconds`
 - When `"a"` calls `complete_job(job_id, worker_id="a")` or `fail_job(job_id, worker_id="a", error="late")`
 - Then a clear domain error is raised (stale owner)
 - And `status` remains `'in_progress'`, `claimed_by` remains `"b"`, and `retry_count` / `last_error` are unchanged

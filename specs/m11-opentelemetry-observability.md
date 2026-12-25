@@ -21,12 +21,12 @@
 - Then each request has a distinct server span with the matching route and `http.status_code=200`
 - And each has a descendant PostgreSQL query span
 
-**Scenario: Queue claim and process spans nest under a worker parent**
-- Given a pending job and a scripted fake LLM that completes the job
-- When the worker processes one job
+**Scenario: Queue claim and process spans nest under a triage worker parent**
+- Given a pending job and a scripted triage model that completes the job
+- When the triage worker processes one job
 - Then a parent span `triage.worker.process` exists with attribute `job.id` and `ticket.id`
 - And it has children covering `triage.queue.claim`, `triage.search` (for each tool-backed search), `triage.llm.converse`, and `triage.queue.complete`
-- And all share the worker parent `trace_id`
+- And all share the triage worker parent `trace_id`
 
 **Scenario: Hybrid search spans record table and hit count**
 - Given a corpus and an in-memory exporter
@@ -34,25 +34,25 @@
 - Then a `triage.search` span exists per call with `db.table` equal to that table name
 - And attribute `retrieval.hit_count` equals `len(hits)`
 
-**Scenario: Each LLM and tool call is a distinct child span**
-- Given a fake provider that calls `search_docs` then `search_similar_issues` then returns JSON
-- When the worker processes the job
-- Then there is one `triage.llm.converse` span per provider round-trip
+**Scenario: Each triage model and tool call is a distinct child span**
+- Given a triage model that calls `search_docs` then `search_similar_issues` then returns JSON
+- When the triage worker processes the job
+- Then there is one `triage.llm.converse` span per triage model round-trip
 - And there is a `triage.tool.search_docs` span and a `triage.tool.search_similar_issues` span
 - And those tool spans are descendants of `triage.worker.process`
 
-**Scenario: LLM spans record model id, tokens, estimated cost, and retrieval hit count**
-- Given a fake provider reporting `model_id="fake-triage"`, `input_tokens=100`, `output_tokens=40`, and two retrieval hits in the loop
+**Scenario: Triage model spans record model id, tokens, estimated cost, and retrieval hit count**
+- Given a triage model reporting a `model_id` matching a pricing row, `input_tokens=100`, `output_tokens=40`, and two retrieval hits in the loop
 - When the job completes
-- Then the leaf or rolled-up LLM span attributes include `llm.model`, `llm.input_tokens=100`, `llm.output_tokens=40`, `llm.estimated_cost_usd` (same `pricing.py` product as M7 stored usage, within `1e-9`), and `retrieval.hit_count=2`
+- Then the leaf or rolled-up triage model span attributes include `llm.model`, `llm.input_tokens=100`, `llm.output_tokens=40`, `llm.estimated_cost_usd` (same `pricing.py` product as M7 stored usage, within `1e-9`), and `retrieval.hit_count=2`
 
 **Scenario: Error spans record exception status and attributes**
-- Given a fake provider that raises `TimeoutError` (or a named transient LLM error)
-- When the worker processes the claimed job
+- Given a triage model that raises `TimeoutError` (or a named transient triage model error)
+- When the triage worker processes the claimed job
 - Then the `triage.llm.converse` span (or `triage.worker.process`) has status `ERROR`
 - And exception attributes include the exception type name
-- And `job.id` is still present on the worker span
-- And a metric counter for failed jobs / LLM errors is incremented
+- And `job.id` is still present on the triage worker span
+- And a metric counter for failed jobs / triage model errors is incremented
 
 **Scenario: HTTP 422 and 404 are recorded on the server span without ERROR status for client mistakes**
 - Given in-memory export
@@ -64,11 +64,11 @@
 **Scenario: Tests isolate exporters across cases**
 - Given two tests that each POST a ticket
 - When the second test inspects the in-memory exporter
-- Then it does not see spans from the first test (fixture resets provider/exporter)
+- Then it does not see spans from the first test (fixture resets the triage model and exporter)
 
 **Scenario: Metrics reader records request latency, claims, tokens, and search hits**
 - Given an in-memory `MetricReader`
-- When a ticket is submitted, claimed, searched, and completed through the fake LLM
+- When a ticket is submitted, claimed, searched, and completed through the triage model
 - Then a histogram/counter exists for HTTP request duration, a counter for `jobs.claimed`, a counter for `llm.tokens`, and a histogram for `retrieval.hit_count`
 - And values are strictly greater than zero for the exercised path
 
@@ -79,7 +79,7 @@
 - And the default `docker compose up` (no profiles) does not require those images to be healthy for Postgres-only tests
 
 **Scenario: Uninstrumented unit helpers still work when the SDK is a no-op**
-- Given `OTEL_SDK_DISABLED=true` (or a no-op provider)
+- Given `OTEL_SDK_DISABLED=true` (or a no-op telemetry SDK)
 - When `POST /tickets` and `hybrid_search` run
 - Then behaviour matches the untraced contracts (202, search hits)
 - And no exception is raised from missing exporters

@@ -69,7 +69,7 @@
 
 **Scenario: Fixture corpus loads issues and nested Markdown offline**
 - Given a fixture directory containing `issues.json` (including an issue with `body: null`) and nested `docs/**/*.md` files
-- When read via `FixtureCorpusSource`
+- When the fixture corpus source is read
 - Then all issues (with `body: null` normalised to `""`) and all `.md` files are yielded with zero HTTP requests
 
 **Scenario: Fixture corpus with missing or empty docs directory yields no docs**
@@ -89,7 +89,7 @@
 
 **Scenario Outline: GitHub source retries rate-limit responses via injectable sleeper**
 - Given a first GitHub response with `<status>` and `<headers>` followed by a `200` response
-- When fetched via `GithubCorpusSource` with an injectable sleeper and clock
+- When the GitHub corpus source fetches with an injectable sleeper and clock
 - Then the sleeper is called with `<expected_sleep>` seconds and the request succeeds on retry
 
 | status | headers | expected_sleep |
@@ -99,10 +99,10 @@
 
 **Scenario: GitHub source raises after 5 consecutive rate-limit responses**
 - Given GitHub always responds with HTTP `429` and `Retry-After: 0`
-- When fetched via `GithubCorpusSource`
+- When the GitHub corpus source fetches
 - Then an error is raised after 5 attempts
 
 **Scenario: GitHub source fails immediately on non-rate-limit errors**
 - Given GitHub responds with HTTP `403` (without `X-RateLimit-Remaining: 0`), `404`, or `500`
-- When fetched via `GithubCorpusSource`
+- When the GitHub corpus source fetches
 - Then an error is raised on the first attempt without sleeping or retrying

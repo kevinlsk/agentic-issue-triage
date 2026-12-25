@@ -45,7 +45,7 @@
 **Scenario: GitHub Actions runs lint, typecheck, pytest, and the eval gate on every PR**
 - Given `.github/workflows/ci.yml`
 - When a pull_request event would run (asserted by workflow YAML)
-- Then jobs or steps run `ruff check .`, `mypy src`, `pytest` against a `pgvector/pgvector:pg16` service container with `DATABASE_URL` pointing at that service, and `python -m issue_triage eval` (or equivalent) using the golden file and fake providers
+- Then jobs or steps run `ruff check .`, `mypy src`, `pytest` against a `pgvector/pgvector:pg16` service container with `DATABASE_URL` pointing at that service, and `python -m issue_triage eval` (or equivalent) using the golden file, the embedding model, the triage model, and the judge model
 - And the eval step is gated so a threshold failure from `evaluate_thresholds` fails the workflow
 - And the workflow also runs on `push` to `main`
 - And no step requires `GITHUB_TOKEN` for corpus fetch or AWS credentials for Bedrock
@@ -54,4 +54,4 @@
 - Given the CI workflow environment
 - When pytest runs
 - Then it does not call `api.github.com` or `bedrock-runtime`
-- And it uses `DeterministicEmbeddingProvider` / fake LLM providers
+- And it uses the embedding model, the triage model, and the judge model

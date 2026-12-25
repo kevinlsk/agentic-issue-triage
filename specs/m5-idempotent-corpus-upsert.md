@@ -11,8 +11,8 @@
 ## Feature: Idempotent Persistence
 
 **Scenario: Re-ingesting an unchanged corpus keeps row counts stable**
-- Given a migrated database and an in-memory source of `N` `IssueRecord`s and `M` document chunks
-- And `ingest_corpus` has already been run once against that source with a `DeterministicEmbeddingProvider`
+- Given a migrated database and an in-memory source of `N` GitHub issues and `M` document chunks
+- And `ingest_corpus` has already been run once against that source with an embedding model
 - When `ingest_corpus` is run a second time with the same source
 - Then `historical_issues` still has exactly `N` rows and `documents` still has exactly `M` rows
 - And no `github_issue_number` or `(source_path, chunk_index)` is duplicated
@@ -24,16 +24,16 @@
 - Then those rows still have ids `I` and `D`
 - And `created_at` is unchanged
 
-**Scenario: IssueRecord fields map onto historical_issues columns and metadata**
-- Given an `IssueRecord` with `number=42`, `title="T"`, `body="First paragraph.\n\nSecond."`, `html_url="https://github.com/pydantic/pydantic/issues/42"`, `closed_at="2024-01-02T03:04:05Z"`, `labels=("bug v2", "documentation")`
+**Scenario: GitHub issue fields map onto historical_issues columns and metadata**
+- Given a GitHub issue with `number=42`, `title="T"`, `body="First paragraph.\n\nSecond."`, `html_url="https://github.com/pydantic/pydantic/issues/42"`, `closed_at="2024-01-02T03:04:05Z"`, `labels=("bug v2", "documentation")`
 - When `ingest_corpus` is called with `repo="pydantic/pydantic"`
-- Then the row has `github_issue_number=42`, `title="T"`, `body` equal to the record body, `raw_labels` equal to `["bug v2", "documentation"]`
+- Then the row has `github_issue_number=42`, `title="T"`, `body` equal to the GitHub issue body, `raw_labels` equal to `["bug v2", "documentation"]`
 - And `triage_category` equals `map_triage_category(("bug v2", "documentation"))` (`documentation` wins over `bug` per M2 priority)
 - And `resolution_summary` equals `extract_resolution_summary` of that body (`"First paragraph."`, truncated at 240)
 - And `metadata` is exactly `{"repo": "pydantic/pydantic", "html_url": "https://github.com/pydantic/pydantic/issues/42", "closed_at": "2024-01-02T03:04:05Z", "triage_category": "documentation"}`
 
-**Scenario: DocumentRecord chunks store markdown metadata**
-- Given a `DocumentRecord` that chunks to one `Chunk` at `("docs/a.md", 0)`
+**Scenario: Markdown document chunks store markdown metadata**
+- Given a Markdown document that chunks to one document chunk at `("docs/a.md", 0)`
 - When `ingest_corpus` is called with `repo="pydantic/pydantic"`
 - Then the `documents` row has that `source_path` / `chunk_index` / `title` / `content`
 - And `metadata` is exactly `{"repo": "pydantic/pydantic", "kind": "markdown"}`
@@ -104,7 +104,7 @@
 - And neither caller observes a raw unique-violation error
 
 **Scenario: A failed embedding call does not persist a partial batch**
-- Given a source of two issues and an embedding provider that raises on the second text
+- Given a source of two issues and an embedding model that raises on the second text
 - When `ingest_corpus` is called
 - Then the error is propagated
 - And neither issue is visible in `historical_issues` after the transaction ends

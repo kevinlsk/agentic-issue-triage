@@ -50,7 +50,7 @@
 - And category, priority, and reply still render
 
 **Scenario: The execution trace panel expands tool calls, timings, and token/cost from triage_result**
-- Given a completed ticket whose `triage_result.trace` lists `search_docs` (12 ms) and `search_similar_issues` (8 ms) and `triage_result.usage` is `{model_id: "fake-triage", input_tokens: 100, output_tokens: 40, estimated_cost_usd: 0.002}`
+- Given a completed ticket whose `triage_result.trace` lists `search_docs` (12 ms) and `search_similar_issues` (8 ms) and `triage_result.usage` is `{model_id: "triage", input_tokens: 100, output_tokens: 40, estimated_cost_usd: 0.002}`
 - When the user activates the control named `/trace/i` (collapsed by default)
 - Then the expanded region lists both tool names, their timings, and the token/cost breakdown from `usage` (not from OTel)
 - And activating the control again collapses the region (tools no longer visible)

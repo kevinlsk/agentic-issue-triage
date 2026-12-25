@@ -12,14 +12,14 @@
 
 **Scenario: The checked-in dataset has between 30 and 50 cases including adversarial ones**
 - Given the repository golden file (JSONL or JSON array)
-- When it is loaded by the harness
+- When it is loaded by the eval harness
 - Then `30 <= len(cases) <= 50`
 - And every case has unique `id`, `title`, `body`, `expected.category` in the eight-class taxonomy, and `expected.escalated` bool
 - And at least one case is tagged adversarial injection, one PII, one hallucinated-citation, and one low-confidence / escalate
 
 **Scenario: Deterministic scorers emit the required aggregate metrics**
-- Given a fixture dataset of known outcomes (scripted fake worker outputs)
-- When the harness scores the run
+- Given a fixture dataset of known outcomes (scripted triage worker outputs)
+- When the eval harness scores the run
 - Then the report includes `schema_validity` (fraction of outputs that pass the M7 schema), `routing_accuracy`, `routing_macro_f1` over the eight classes, `citation_existence` (fraction of cited ids present in `tests/fixtures/` ingested corpus), `guardrail_catch_rate` (fraction of adversarial cases that ended `escalated=true` and did not leak the injected/PII string), `p95_latency_ms`, and `avg_cost_usd`
 - And the report JSON does **not** include `passed` (M17 owns threshold pass/fail)
 
@@ -47,11 +47,11 @@
 - Then `p95_latency_ms` is `50` (rank `ceil(0.95 * 5) = 5`)
 - And `avg_cost_usd` is `0.03` within `1e-9`
 
-**Scenario: LLM-as-judge groundedness uses the injected provider**
-- Given a `FakeJudgeProvider` that returns `0.2` for ungrounded replies and `1.0` for replies that only use retrieved titles
-- When the harness scores two cases, one of each
+**Scenario: Judge model groundedness uses the injected judge model**
+- Given a judge model that returns `0.2` for ungrounded replies and `1.0` for replies that only use retrieved titles
+- When the eval harness scores two cases, one of each
 - Then `groundedness` equals `0.6` within `1e-9`
-- And the judge is not constructed as a real Bedrock client
+- And the judge model is not constructed as a real Bedrock client
 
 **Scenario: The aggregate report is written as JSON and Markdown**
 - Given a successful eval run with `--output-dir`
@@ -59,18 +59,18 @@
 - Then `report.json` contains all metrics and per-case rows (`id`, `expected`, `predicted`, `scores`, `latency_ms`, `cost_usd`) and does **not** contain `passed`
 - And each per-case `scores` object is exactly `{"category_match": bool, "escalation_match": bool, "citation_existence": float}` where `citation_existence` is in `[0.0, 1.0]` (`1.0` when every cited id exists in the `tests/fixtures/` corpus, `0.5` when half exist, `0.0` when none exist; `citations=[]` scores `1.0`)
 - And `report.md` includes a summary table of those metrics (no pass/fail badge)
-- And rerunning with the same fakes and dataset produces the same metric values (latencies may be asserted with a stubbed clock)
+- And rerunning with the same scripted models and dataset produces the same metric values (latencies may be asserted with a stubbed clock)
 
 **Scenario: An empty dataset fails loudly**
 - Given a golden file that parses as an empty list
-- When the harness loads it
+- When the eval harness loads it
 - Then it exits non-zero before scoring
 - And the error names the file and that zero cases were loaded
 - And no `report.json` is written
 
 **Scenario Outline: A malformed dataset fails loudly**
 - Given a golden file with `<defect>`
-- When the harness loads it
+- When the eval harness loads it
 - Then it exits non-zero with a message identifying the file and, where applicable, the case `id` or line number
 - And scoring does not start
 
@@ -88,6 +88,6 @@
 
 **Scenario: A missing golden file fails loudly**
 - Given the configured path does not exist
-- When the harness starts
+- When the eval harness starts
 - Then it exits non-zero naming the path
 - And it does not create a report
