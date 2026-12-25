@@ -18,6 +18,7 @@ from issue_triage.guardrails import (
     detect_injection,
     injection_escalation_result,
     redact_pii,
+    redact_pii_in_value,
     strip_unknown_citations,
 )
 from issue_triage.llm import (
@@ -321,6 +322,8 @@ def _execute_tool(
     tool_use_id = str(tool_use.get("toolUseId", "tool"))
     raw_arguments = tool_use.get("input")
     arguments = dict(raw_arguments) if isinstance(raw_arguments, dict) else {}
+    redacted_arguments = redact_pii_in_value(arguments)
+    arguments = dict(redacted_arguments) if isinstance(redacted_arguments, dict) else {}
     started = time.perf_counter()
     if name not in TOOL_TABLES:
         error = {
@@ -333,7 +336,7 @@ def _execute_tool(
         trace.append(
             {
                 "name": name or "unknown",
-                "arguments": arguments,
+                "arguments": redact_pii_in_value(arguments),
                 "duration_ms": duration_ms,
                 "error": error["error"],
             }
@@ -352,7 +355,7 @@ def _execute_tool(
         trace.append(
             {
                 "name": name,
-                "arguments": arguments,
+                "arguments": redact_pii_in_value(arguments),
                 "duration_ms": duration_ms,
                 "error": error["error"],
             }
@@ -373,7 +376,7 @@ def _execute_tool(
     trace.append(
         {
             "name": name,
-            "arguments": arguments,
+            "arguments": redact_pii_in_value(arguments),
             "duration_ms": duration_ms,
             "error": None,
         }

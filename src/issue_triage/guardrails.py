@@ -42,6 +42,18 @@ def redact_pii(text: str) -> str:
     return redacted
 
 
+def redact_pii_in_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_pii(value)
+    if isinstance(value, Mapping):
+        return {key: redact_pii_in_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_pii_in_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(redact_pii_in_value(item) for item in value)
+    return value
+
+
 def detect_injection(title: str, body: str) -> bool:
     text = f"{title}\n{body}"
     return any(pattern.search(text) is not None for pattern in INJECTION_PATTERNS)

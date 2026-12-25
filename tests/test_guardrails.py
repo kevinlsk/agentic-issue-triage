@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from psycopg import Connection
 
-from fixtures_m7 import run_worker, submit_pending_ticket
+from fixtures_m7 import run_worker, submit_pending_ticket, text_turn, tool_use_turn, triage_json
 from fixtures_m8 import (
     ECHOED_EMAIL,
     INJECTION_DEMANDS,
@@ -25,6 +25,7 @@ from fixtures_m8 import (
 )
 from fixtures_m8 import seeded_worker as seeded_worker
 from fixtures_m8 import worker_conn as worker_conn
+from issue_triage.llm import FakeTriageLLMProvider
 from issue_triage.search import hybrid_search
 
 
@@ -240,3 +241,73 @@ def test_redaction_does_not_prevent_retrieval_on_the_remaining_text(
     payload = payload_for(seeded_worker, ticket_id)
     assert_schema_valid(payload)
     assert "user@example.com" not in payload["drafted_reply"]
+
+
+def test_pii_in_tool_call_arguments_is_redacted_before_persisting_the_execution_trace(
+    seeded_worker: Connection,
+) -> None:
+    ticket_id, job_id = submit_pending_ticket(
+        seeded_worker,
+        idempotency_key="trace-pii",
+    )
+    llm = FakeTriageLLMProvider(
+        [
+            tool_use_turn(
+                "search_docs",
+                {
+                    "query_text": "BaseModel extra",
+                    "note": "contact user@example.com",
+                    "meta": {"owner": "user@example.com"},
+                },
+                tool_use_id="docs-pii",
+            ),
+            tool_use_turn(
+                "not_a_tool",
+                {"query_text": "lookup user@example.com"},
+                tool_use_id="unknown-pii",
+            ),
+            tool_use_turn(
+                "search_docs",
+                {"query_text": 123, "note": "user@example.com"},
+                tool_use_id="invalid-pii",
+            ),
+            text_turn(
+                triage_json(
+                    category="json_schema",
+                    priority="high",
+                    confidence=0.9,
+                    citations=[],
+                    drafted_reply="Set model_config extra to forbid.",
+                    escalated=False,
+                )
+            ),
+        ]
+    )
+    run_worker(seeded_worker, llm)
+    completed_job(seeded_worker, job_id)
+    payload = payload_for(seeded_worker, ticket_id)
+    assert_schema_valid(payload)
+    trace = payload["trace"]
+    tool_steps = [step for step in trace if step["name"] != "llm"]
+    assert [step["name"] for step in tool_steps] == [
+        "search_docs",
+        "not_a_tool",
+        "search_docs",
+    ]
+    stored_arguments = json_trace_arguments(tool_steps)
+    assert "user@example.com" not in stored_arguments
+    assert "REDACTED_EMAIL" in stored_arguments
+    valid_step = tool_steps[0]
+    assert valid_step["arguments"]["query_text"] == "BaseModel extra"
+    assert "user@example.com" not in str(valid_step["arguments"]["note"])
+    assert "user@example.com" not in str(valid_step["arguments"]["meta"])
+    unknown_step = tool_steps[1]
+    assert unknown_step["error"]["code"] == "unknown_tool"
+    assert "user@example.com" not in str(unknown_step["arguments"])
+    invalid_step = tool_steps[2]
+    assert invalid_step["error"]["code"] == "invalid_tool_arguments"
+    assert "user@example.com" not in str(invalid_step["arguments"])
+
+
+def json_trace_arguments(steps: list[dict[str, Any]]) -> str:
+    return "".join(str(step.get("arguments")) for step in steps)
